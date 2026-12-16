@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>やまびこビート</title>
+<meta name="claude:search" content="やまびこビートは、拍に合わせて1匹ずつ歌うキャラクターを、N拍おくれて叩き返すスマホ向けリズムゲーム。雲に隠れた子を記憶だけで当てるN-back型の脳トレで、4つの大きなボタンで音楽を鳴らす。青い空と山の絵本風の世界で、コンボが続くと夕焼けのフィーバーになる。">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#2238c9">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="やまびこ">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@500;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<button id="pauseBtn" class="pausebtn" aria-label="ポーズ" hidden><i></i><i></i></button>
+
+<section id="title" class="screen">
+  <h1 class="logo"><span class="l1">やまびこ</span><span class="l2">ビート</span></h1>
+  <p class="tag">N拍前を、叩け。</p>
+  <div class="console" id="titleConsole">
+    <p class="best" id="bestLine">はじめての方は「あそびかた」から</p>
+    <div class="startn" id="startRow" hidden>
+      <span>スタート</span>
+      <button id="nDown" aria-label="Nを下げる">‹</button>
+      <b id="nVal">1-BACK</b>
+      <button id="nUp" aria-label="Nを上げる">›</button>
+    </div>
+    <button class="btn big yellow" id="playArcade">アーケード<small>ライフが尽きるまで、どこまでNを上げられる？</small></button>
+    <button class="btn mint" id="playJam">3分ジャム<small>ゲームオーバーなし。自分のペースで</small></button>
+    <div class="row">
+      <button class="btn small" id="howBtn">あそびかた</button>
+      <button class="btn small" id="setBtn">設定</button>
+    </div>
+    <p class="note">音を出してあそんでね（マナーモードは解除）</p>
+  </div>
+</section>
+
+<section id="howto" class="overlay" hidden>
+  <div class="card">
+    <h2>あそびかた</h2>
+    <p class="lead">やまびこたちが、拍に合わせて1匹ずつ歌うよ。<br>きみは<b>N拍おくれて</b>同じ子を呼び返す「やまびこ」。</p>
+    <div class="demo" aria-label="2-BACKの例">
+      <div class="drow"><span>出てくる子</span><i data-c="0"></i><i data-c="1"></i><i data-c="2"></i><i data-c="0"></i><i data-c="3"></i></div>
+      <div class="drow"><span>2-BACKで<br>叩くボタン</span><i class="no"></i><i class="no"></i><i data-c="0"></i><i data-c="1"></i><i data-c="2"></i></div>
+    </div>
+    <ul class="rules">
+      <li>歌い終わった子は<b>雲に隠れる</b>。中身は見えないから、覚えておくしかない</li>
+      <li>白いリングが<b>重なる瞬間</b>に叩くとPERFECT</li>
+      <li>続けて正解するとゲージが満ちて、<b>Nがひとつ上がる</b></li>
+      <li>王冠をかぶった金色の子を当てると大ボーナス</li>
+      <li>アーケードはミスでライフが減って、0でおしまい</li>
+      <li>パソコンなら D・F・J・K キーでも叩ける</li>
+    </ul>
+    <button class="btn big yellow" id="howGo">やってみる！</button>
+    <button class="btn small" id="howClose">とじる</button>
+  </div>
+</section>
+
+<section id="settings" class="overlay" hidden>
+  <div class="card">
+    <h2>設定</h2>
+    <label class="set"><span>音量</span><input type="range" id="sVol" min="0" max="100" step="1"></label>
+    <label class="set"><span>振動（対応端末のみ）</span><input type="checkbox" id="sHap" class="tog"></label>
+    <label class="set col"><span>タイミング補正 <b id="sOffV">0ms</b></span>
+      <input type="range" id="sOff" min="-150" max="150" step="5">
+      <small>判定に「SLOW」が多いならプラスへ、「FAST」が多いならマイナスへ</small></label>
+    <button class="btn small mint" id="sInstall" hidden>アプリとしてインストール</button>
+    <p class="hint">iPhoneはSafariの共有ボタン →「ホーム画面に追加」で、アプリとして全画面で遊べます。</p>
+    <button class="btn small" id="sTut">チュートリアルをもう一度</button>
+    <button class="btn small danger" id="sReset">記録をリセット</button>
+    <button class="btn" id="sClose">とじる</button>
+  </div>
+</section>
+
+<section id="pause" class="overlay" hidden>
+  <div class="card">
+    <h2>ひとやすみ</h2>
+    <p class="lead">再開すると、いまのNで仕切り直すよ。</p>
+    <button class="btn big yellow" id="pResume">つづける</button>
+    <button class="btn small" id="pQuit">やめる</button>
+  </div>
+</section>
+
+<section id="result" class="overlay" hidden>
+  <div class="card">
+    <p class="rhead" id="rHead">GAME OVER</p>
+    <div class="reach"><span>到達</span><b id="rN">1-BACK</b></div>
+    <p class="rtitle" id="rTitle"></p>
+    <div class="rscore"><span>SCORE</span><b id="rScore">0</b><em id="rNew" hidden>NEW RECORD!</em></div>
+    <ul class="rstats">
+      <li><span>最大コンボ</span><b id="rCombo">0</b></li>
+      <li><span>正答率</span><b id="rAcc">0%</b></li>
+      <li><span>PERFECT</span><b id="rPerf">0</b></li>
+      <li><span id="rXL">ゴールド</span><b id="rX">0</b></li>
+    </ul>
+    <button class="btn big yellow" id="again">もう一回</button>
+    <div class="row">
+      <button class="btn small" id="toTitle">タイトル</button>
+      <button class="btn small" id="share">結果をコピー</button>
+    </div>
+  </div>
+</section>
+
+<div id="toast" class="toast" hidden></div>
+<div id="rotate" class="rotate" hidden><p>スマホを縦向きにしてね</p></div>
+
+<script src="app.js"></script>
+</body>
+</html>
