@@ -27,7 +27,7 @@
   <h1 class="logo"><span class="l1">やまびこ</span><span class="l2">ビート</span></h1>
   <p class="tag">N拍前を、叩け。</p>
   <div class="console" id="titleConsole">
-    <p class="best" id="bestLine">はじめての方は「あそびかた」から</p>
+    <p class="best" id="bestLine">前に出た子を、ビートに乗って呼び返そう</p>
     <div class="startn" id="startRow" hidden>
       <span>スタート</span>
       <button id="nDown" aria-label="Nを下げる">‹</button>
@@ -47,18 +47,17 @@
 <section id="howto" class="overlay" hidden>
   <div class="card">
     <h2>あそびかた</h2>
-    <p class="lead">やまびこたちが、拍に合わせて1匹ずつ歌うよ。<br>きみは<b>N拍おくれて</b>同じ子を呼び返す「やまびこ」。</p>
+    <p class="lead">見えている子ではなく、<b>N拍前に出た子</b>を呼び返そう。</p>
     <div class="demo" aria-label="2-BACKの例">
-      <div class="drow"><span>出てくる子</span><i data-c="0"></i><i data-c="1"></i><i data-c="2"></i><i data-c="0"></i><i data-c="3"></i></div>
-      <div class="drow"><span>2-BACKで<br>叩くボタン</span><i class="no"></i><i class="no"></i><i data-c="0"></i><i data-c="1"></i><i data-c="2"></i></div>
+      <p class="dhead">2-BACK の例</p>
+      <div class="drow" id="dTop"><span>ステージ</span><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="drow" id="dBot"><span>叩く子</span><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <p class="dsay" id="dSay"></p>
     </div>
     <ul class="rules">
-      <li>歌い終わった子は<b>雲に隠れる</b>。中身は見えないから、覚えておくしかない</li>
-      <li>白いリングが<b>重なる瞬間</b>に叩くとPERFECT</li>
-      <li>続けて正解するとゲージが満ちて、<b>Nがひとつ上がる</b></li>
-      <li>王冠をかぶった金色の子を当てると大ボーナス</li>
-      <li>アーケードはミスでライフが減って、0でおしまい</li>
-      <li>パソコンなら D・F・J・K キーでも叩ける</li>
+      <li>出番が終わった子は<b>雲に隠れる</b>。頭の中でおぼえておこう</li>
+      <li>白いリングが<b>重なる瞬間</b>に叩くと PERFECT</li>
+      <li>ゲージが満ちると<b>やまびこチャンス</b>、そして次のNへ</li>
     </ul>
     <button class="btn big yellow" id="howGo">やってみる！</button>
     <button class="btn small" id="howClose">とじる</button>
@@ -71,10 +70,10 @@
     <label class="set"><span>音量</span><input type="range" id="sVol" min="0" max="100" step="1"></label>
     <label class="set"><span>振動（対応端末のみ）</span><input type="checkbox" id="sHap" class="tog"></label>
     <label class="set col"><span>タイミング補正 <b id="sOffV">0ms</b></span>
-      <input type="range" id="sOff" min="-150" max="150" step="5">
+      <input type="range" id="sOff" min="-300" max="300" step="5">
       <small>判定に「SLOW」が多いならプラスへ、「FAST」が多いならマイナスへ</small></label>
     <button class="btn small mint" id="sInstall" hidden>アプリとしてインストール</button>
-    <p class="hint">iPhoneはSafariの共有ボタン →「ホーム画面に追加」で、アプリとして全画面で遊べます。</p>
+    <p class="hint">パソコンは D・F・J・K キーでも叩けます。iPhoneはSafariの共有ボタン →「ホーム画面に追加」で、アプリとして全画面で遊べます。</p>
     <button class="btn small" id="sTut">チュートリアルをもう一度</button>
     <button class="btn small danger" id="sReset">記録をリセット</button>
     <button class="btn" id="sClose">とじる</button>
@@ -102,10 +101,13 @@
       <li><span>PERFECT</span><b id="rPerf">0</b></li>
       <li><span id="rXL">ゴールド</span><b id="rX">0</b></li>
     </ul>
-    <button class="btn big yellow" id="again">もう一回</button>
+    <p class="rtip" id="rTip"></p>
+    <div class="rhist" id="rHist" hidden><span>平均N<br>の推移</span><div id="rBars"></div></div>
+    <button class="btn small mint" id="rLag" hidden></button>
+    <button class="btn big yellow" id="again">もう一回<small id="againN"></small></button>
     <div class="row">
       <button class="btn small" id="toTitle">タイトル</button>
-      <button class="btn small" id="share">結果をコピー</button>
+      <button class="btn small" id="share">シェア</button>
     </div>
   </div>
 </section>
