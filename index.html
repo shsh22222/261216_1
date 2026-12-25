@@ -47,7 +47,7 @@
 <section id="howto" class="overlay" hidden>
   <div class="card">
     <h2>あそびかた</h2>
-    <p class="lead">見えている子ではなく、<b>N拍前に出た子</b>を呼び返そう。</p>
+    <p class="lead">見えている子ではなく、<b>Nつ前に出た子</b>を呼び返そう。</p>
     <div class="demo" aria-label="2-BACKの例">
       <p class="dhead">2-BACK の例</p>
       <div class="drow" id="dTop"><span>ステージ</span><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -57,7 +57,8 @@
     <ul class="rules">
       <li>出番が終わった子は<b>雲に隠れる</b>。頭の中でおぼえておこう</li>
       <li>白いリングが<b>重なる瞬間</b>に叩くと PERFECT</li>
-      <li>ゲージが満ちると<b>やまびこチャンス</b>、そして次のNへ</li>
+      <li>正解で育つ<b>こだま玉</b>。舞台をタップで「ヤッホー！」。待つほど大きいけど、ミスすると割れる</li>
+      <li>ゲージが満ちると、次の場所へ</li>
     </ul>
     <button class="btn big yellow" id="howGo">やってみる！</button>
     <button class="btn small" id="howClose">とじる</button>
@@ -94,6 +95,7 @@
     <p class="rhead" id="rHead">GAME OVER</p>
     <div class="reach"><span>到達</span><b id="rN">1-BACK</b></div>
     <p class="rtitle" id="rTitle"></p>
+    <p class="rclose" id="rClose" hidden></p>
     <div class="rscore"><span>SCORE</span><b id="rScore">0</b><em id="rNew" hidden>NEW RECORD!</em></div>
     <ul class="rstats">
       <li><span>最大コンボ</span><b id="rCombo">0</b></li>
