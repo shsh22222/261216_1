@@ -21,10 +21,13 @@ let params; try { params = new URLSearchParams(location.search); } catch (e) { p
 
 // ---------- save data ----------
 const KEY = 'yamabiko-beat-v1';
-const DEF = { best: { arcade: 0, jam: 0 }, bestN: 1, plays: 0, tutorial: false, startN: 1, hist: [], seen: { dbl: 0, orb: 0, solo: 0, ura: 0 }, set: { vol: 80, haptics: true, offset: 0 } };
+const DEF = { best: {}, bestN: 1, plays: 0, lesson: false, tutorial: false, lv: 0, startN: 3, hist: [], seen: { dbl: 0, orb: 0, solo: 0, ura: 0 }, set: { vol: 80, haptics: true, offset: 0 } };
 let save = (() => {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (s && s.lv === undefined) { // saves from before there were levels
+      s.lv = s.startN >= 3 ? 3 : s.bestN >= 3 ? 1 : 0; const b = s.best || {}; s.best = { ['arcade' + s.lv]: b.arcade || 0, ['jam' + s.lv]: b.jam || 0 };
+    }
     if (s) return { ...DEF, ...s, best: { ...DEF.best, ...s.best }, seen: { ...DEF.seen, ...s.seen }, hist: Array.isArray(s.hist) ? s.hist : [], set: { ...DEF.set, ...s.set } };
   } catch (e) {}
   return JSON.parse(JSON.stringify(DEF));
@@ -426,15 +429,23 @@ const PRE = 0.32;     // an extra tap this close before the next beat counts as 
 const LOOK = 0.18;    // audio scheduling look-ahead
 const MOVE = 0.22;    // card slide time
 const LATE = 0.2;     // a tap this soon after a missed deadline is not held against the next beat
-const DMG = 20, HEAL = { P: 3, G: 2, O: 1 };
+const HEAL = { P: 3, G: 2, O: 1 };
 const FEVER = 8, SUPER = 25; // never the same tap as a clean level up
 const NEED = N => N === 1 ? 6 : 12;
 // こだま玉: grows with every correct answer, bursts on a mistake. Shout now, or hold on?
 const ORB = [4, 8, 16], ORB_PT = [0, 400, 1200, 3200], ORB_HP = [0, 8, 20, 45];
 const orbLv = o => o >= ORB[2] ? 3 : o >= ORB[1] ? 2 : o >= ORB[0] ? 1 : 0;
 const SLIP = 3;       // gauge lost on a mistake (never the whole streak)
-const IV = N => [0, 0.86, 0.98, 1.06, 1.12, 1.18, 1.24, 1.3, 1.36, 1.42][Math.min(N, 9)];
-const CI = 0.86;      // beat length of the call-and-response break
+// four levels. N: where it starts, top: how far it goes, sp: beat length, wind: misses until the clouds lift
+const LV = [
+  { n: 'やさしい', d: '音楽がゆっくり。3つ前までできたらクリア', N: 1, top: 3, sp: 1.3, dmg: 15, heal: 1.2, wind: 1, dbl: 0, rev: 0, ev: ['solo', 'hush', 'star'] },
+  { n: 'ふつう', d: '1つ前からスタート。だんだん難しく', N: 1, top: 9, sp: 1.08, dmg: 18, heal: 1.2, wind: 2, dbl: 0.15, rev: 0.3, ev: ['solo', 'hush', 'star', 'ura'] },
+  { n: 'むずかしい', d: '2つ前からスタート。しかけも全部出る', N: 2, top: 9, sp: 1, dmg: 20, heal: 1, wind: 2, dbl: 0.2, rev: 0.4, ev: ['solo', 'ura', 'hush', 'star', 'shadow'] },
+  { n: 'たつじん', d: '3つ前からスタート。速くて、ミスが重い', N: 3, top: 9, sp: 0.9, dmg: 25, heal: 0.8, wind: 3, dbl: 0.25, rev: 0.5, ev: ['solo', 'ura', 'hush', 'star', 'shadow'] },
+];
+let SP = 1;
+const IV = N => SP * [0, 0.86, 0.98, 1.06, 1.12, 1.18, 1.24, 1.3, 1.36, 1.42][Math.min(N, 9)];
+let CI = 0.86;        // beat length of the call-and-response break
 // rhythms for the call, in half-beats over 4 beats, by number of notes
 const CALLS = { 3: [[0, 2, 4], [0, 3, 4], [0, 3, 6]], 4: [[0, 2, 4, 6], [0, 2, 3, 4], [0, 3, 4, 6]], 5: [[0, 2, 4, 5, 6], [0, 1, 3, 4, 6]], 6: [[0, 1, 2, 4, 5, 6], [0, 2, 3, 4, 5, 6]], 7: [[0, 1, 2, 3, 4, 5, 6]] };
 const TOPN = 9, JAM_LEN = 180;
@@ -446,10 +457,11 @@ class Game {
     Object.assign(this, {
       mode, N, startN: N, maxN: Math.max(1, N - 1), placeN: N, chanceN: N, chance: null, missRun: 0, peekT: -1e9, score: 0, disp: 0, combo: 0, maxCombo: 0, hp: 100, streak: 0, pchain: 0,
       beats: [], queue: [], segs: [], seg: null, pending: [], ji: 0, g: 0, recent: [], changing: false,
-      orb: 0, orbT: -1e9, ev: null, bag: [], sinceEv: 0, lastUsed: false, lastOn: false, lastMiss: null, chances: 0,
+      orb: 0, orbT: -1e9, ev: null, bag: [], sinceEv: 0, lastUsed: false, lastOn: false, cleared: false, lastMiss: null, chances: 0,
       st: { resp: 0, ok: 0, P: 0, G: 0, O: 0, miss: 0, gold: 0, nSum: 0, near: 0, none: 0, dbl: 0, dblN: 0, ch: 0, chN: 0, yaho: 0, okN: {}, dts: [] },
       state: 'play', paused: false, endBeat: null, jamStart: null, jamLeft: JAM_LEN, danger: false, visI: 0,
     });
+    this.lv = save.lv; const V = this.V = LV[this.lv] || LV[1]; SP = V.sp; CI = 0.86 * Math.max(1, SP); this.top = V.top;
     this.tut = !save.tutorial && N === 1;
     snd.newRun(); snd.setDanger(false);
     this.nextT = snd.now + (quick ? 0.25 : 0.35);
@@ -457,6 +469,7 @@ class Game {
     fx.reset(); fx.place = placeOf(N);
   }
   tier() { const c = this.combo; return c >= SUPER ? 3 : c >= FEVER ? 2 : c >= 4 ? 1 : 0; }
+  goal() { return this.lv === 0 && this.mode === 'arcade' && this.curN() === this.top; }
   curN() { return this.seg ? this.seg.N : this.N; }
   pump() {
     if (this.state !== 'play' || this.paused || !snd.ctx || snd.ctx.state !== 'running') return;
@@ -492,7 +505,7 @@ class Game {
       if (b.need) b.target = cards[b.pos - N];
       b.due = t + this.offAt(b.g, b.target) * I;
       b.golden = N >= 2 && b.pos >= 1 && ((b.ev === 'star' && b.evN === 0) || (!cards.slice(-5, -1).some(c => c.golden) && Math.random() < 0.07));
-      b.dbl = N >= 2 && !b.golden && b.pos >= 1 && !cards.slice(-4, -1).some(c => c.dbl) && Math.random() < 0.2;
+      b.dbl = N >= 2 && !b.golden && b.pos >= 1 && !cards.slice(-4, -1).some(c => c.dbl) && Math.random() < this.V.dbl;
       this.sinceEv++;
       this.planEvent();
     }
@@ -509,7 +522,7 @@ class Game {
     if (this.ev || this.queue.length || this.changing || N < 2 || g % 4 || n < N + 4 || this.sinceEv < 9 || this.missRun || this.combo < 3 || (this.mode === 'arcade' && this.hp <= 30)) return;
     this.sinceEv = 0;
     if (n >= 26) { this.queue = this.chanceQ(N, clamp(N + 1, 3, 5)); this.queue.push({ kind: 'seg', N }); fx.event('bonus'); return; }
-    if (!this.bag.length) this.bag = ['solo', 'ura', 'hush', 'star', 'shadow'].sort(() => Math.random() - 0.5);
+    if (!this.bag.length) this.bag = this.V.ev.slice().sort(() => Math.random() - 0.5);
     let k = this.bag.findIndex(x => x !== 'shadow' || N >= 3); if (k < 0) k = 0;
     const type = this.bag.splice(k, 1)[0];
     if (type === 'solo') this.queue = [0, 1, 2, 3].map(i => ({ kind: 'solo', n: i }));
@@ -678,7 +691,7 @@ class Game {
     const gold = b.target.golden;
     if (gold) { pts += 300 * N; this.st.gold++; }
     this.score += pts;
-    if (this.mode === 'arcade') this.hp = Math.min(100, this.hp + HEAL[j] + (gold ? 5 : 0));
+    if (this.mode === 'arcade') this.hp = Math.min(100, this.hp + HEAL[j] * this.V.heal + (gold ? 5 : 0));
     if (!late) snd.echo(sym, b.ch.r + 12 + b.ch.t[sym], j === 'O' ? 0.75 : 1, j === 'P', b.ch, this.pchain);
     if (j === 'P') snd.sparkle(b.ch);
     if (gold) snd.gold(b.ch);
@@ -686,14 +699,17 @@ class Game {
     fx.hit(b, j, gold, dt);
     this.addOrb(gold ? 3 : 1);
     this.recent.push(1);
-    if (counts && this.streak >= NEED(N) && N < TOPN) { this.levelChange(1); return; }
+    if (counts && this.streak >= NEED(N) && N < this.top) { this.levelChange(1); return; }
+    if (counts && this.goal() && this.streak >= NEED(N)) { // the easy level has an end you can reach
+      this.cleared = this.changing = true; this.score += 5000; this.voidOpen(); this.ev = null; this.queue = [{ kind: 'end' }]; hap('big'); return;
+    }
     if (this.combo === FEVER || this.combo === SUPER || this.combo % 10 === 0) { snd.milestone(b.ch); fx.milestone(this.combo); }
   }
   fail(b, sym) {
     const free = this.tut && this.st.ok < 4; // nobody dies while learning the rule
     this.combo = 0; this.streak = Math.max(0, this.streak - SLIP); this.pchain = 0; this.st.miss++; if (sym < 0) { this.st.none++; this.lastMiss = { b, t: b.t + b.I - EARLY }; }
     this.recent.push(0);
-    if (this.mode === 'arcade' && !free) this.hp -= b.pos < b.seg.N + 6 ? 12 : DMG; // a new N is gentler for the first few beats
+    if (this.mode === 'arcade' && !free) this.hp -= this.V.dmg * (b.pos < b.seg.N + 6 ? 0.6 : 1); // a new N is gentler for the first few beats
     if (sym < 0) snd.nope(); else snd.wrong();
     hap('bad', sym >= 0);
     b.target.rev = { t: performance.now(), res: sym < 0 ? 'M' : 'X' };
@@ -703,14 +719,14 @@ class Game {
       return;
     }
     // lost the thread? the wind lifts every cloud for a moment so you can get back in
-    if (++this.missRun >= 2 && b.seg.N >= 2) { this.missRun = 0; this.peekT = performance.now() + 250; fx.wind(); }
+    if (++this.missRun >= this.V.wind && b.seg.N >= 2) { this.missRun = 0; this.peekT = performance.now() + 250; fx.wind(); }
     if (b.seg === this.seg && !this.changing && this.seg.N > 1) {
       const r = this.recent.slice(-7);
       if (r.length >= 5 && r.filter(x => !x).length >= 4) this.levelChange(-1);
     }
   }
   levelChange(d) {
-    const N2 = clamp(this.seg.N + d, 1, TOPN), r = chordAt(0, N2);
+    const N2 = clamp(this.seg.N + d, 1, this.top), r = chordAt(0, N2);
     this.changing = true; this.streak = d > 0 ? NEED(this.seg.N) : 0; this.recent = []; this.ev = null;
     this.voidOpen();
     if (d < 0) {
@@ -721,7 +737,7 @@ class Game {
     if (this.mode === 'arcade') { this.hp = Math.min(100, this.hp + 15); this.score += 1000 * N2; }
     const lead = N2 >= 5 ? [{ kind: 'rest', lv: 'up' }, { kind: 'rest', lv: 'up2' }] : [{ kind: 'rest', lv: 'up1' }];
     // climbing back to a level already opened goes straight in
-    const fresh = N2 > this.chanceN, rev = fresh && this.chances > 0 && Math.random() < 0.35, k = clamp(N2 + 1, 3, 7);
+    const fresh = N2 > this.chanceN, rev = fresh && this.chances > 0 && Math.random() < this.V.rev, k = clamp(N2 + 1, 3, 7);
     this.queue = fresh ? [...lead, ...this.chanceQ(N2, rev ? clamp(k - 1, 3, 4) : k, { rev }), { kind: 'seg', N: N2 }] : [...lead, { kind: 'seg', N: N2 }];
     this.chanceN = Math.max(this.chanceN, N2);
     snd.jingle(r); hap('big'); fx.levelUp(N2, fresh);
@@ -807,17 +823,16 @@ class Game {
   quit() { this.state = 'idle'; snd.stopRun(0.2); try { snd.resume(); } catch (e) {} }
   result() {
     const st = this.st, acc = st.resp ? st.ok / st.resp : 0;
-    const prev = save.best[this.mode], isNew = this.score > prev;
-    if (isNew) save.best[this.mode] = this.score;
+    const key = this.mode + this.lv, prev = save.best[key] || 0, isNew = this.score > prev;
+    if (isNew) save.best[key] = this.score;
     save.bestN = Math.max(save.bestN, this.maxN); save.plays++;
     if ((st.okN[2] || 0) >= 3 || this.startN > 1) save.tutorial = true;
     const avgN = st.resp ? st.nSum / st.resp : this.maxN;
     if (st.resp >= 5) { save.hist.push([Math.round(avgN * 100) / 100, Math.round(acc * 100), this.maxN]); save.hist = save.hist.slice(-20); }
-    save.startN = clamp((this.maxN >= this.startN ? this.maxN : this.startN) - 1, 1, TOPN); // next run starts right below your edge
     const ds = st.dts.slice().sort((a, b) => a - b), med = ds.length >= 12 ? clamp(Math.round(ds[ds.length >> 1] * 200) * 5, -60, 60) : 0;
     const lastN = this.curN(), left = NEED(lastN) - this.streak;
     persist();
-    return { st, lag: Math.abs(med) >= 40 ? med : 0, close: this.mode === 'arcade' && lastN < TOPN && !this.changing && left <= 5 ? `あと${left}回で ${lastN + 1}-BACK だった！` : '', mode: this.mode, score: this.score, isNew, maxN: this.maxN, combo: this.maxCombo, acc, perfect: st.P, gold: st.gold, avgN };
+    return { st, lag: Math.abs(med) >= 40 ? med : 0, close: this.mode === 'arcade' && lastN < this.top && !this.changing && left <= 5 ? `あと${left}回正解で「${lastN + 1}つ前」だった！` : '', mode: this.mode, lv: this.lv, startN: this.startN, score: this.score, isNew, maxN: this.maxN, cleared: this.cleared, combo: this.maxCombo, acc, perfect: st.P, gold: st.gold, avgN };
   }
 }
 const game = new Game();
@@ -863,7 +878,7 @@ const fx = {
       this.burst(p.x, p.y, 24, [GOLD, '#fff3a8', WHITE], { sp: 420, size: 8, shape: 'r', grav: 520, life: 1.2 });
       this.text('GOLD!', tx, ty, GOLD, 26, 1.0, game.curN() >= 2 ? 'こだま玉 +3' : '');
       this.flash = { c: GOLD, a: 0.2 };
-    } else this.text(game.tut ? 'せいかい！' : lab, tx, ty, col, (j === 'P' ? 22 : 18) + tier, 0.6, j === 'P' || game.tut ? null : dt < 0 ? 'FAST' : 'SLOW');
+    } else this.text(game.tut ? 'せいかい！' : lab, tx, ty, col, (j === 'P' ? 22 : 18) + tier, 0.6, j === 'P' || game.tut ? null : dt < 0 ? 'はやい' : 'おそい');
     this.pads[b.target.sym].ok = performance.now(); this.join(b.target.sym, p.x, p.y);
     this.comboT = performance.now();
   },
@@ -950,7 +965,7 @@ const fx = {
     for (let j = seg.cards.length - 1; j >= 0 && j >= seg.cards.length - seg.N - 2; j--) { const c = seg.cards[j]; if (!c.rev) c.rev = { t: now + 200 + 90 * k++, res: 'S' }; }
   },
   finish() {
-    this.announce('FINISH!', 'おつかれさま', YEL, { dur: 2 });
+    this.announce(game.cleared ? 'クリア！' : 'FINISH!', game.cleared ? 'ぜんぶ思い出せた！' : 'おつかれさま', YEL, { dur: 2 });
     this.confetti(45);
   },
 };
@@ -973,6 +988,7 @@ function resize() {
     cloudY: hudBot + R * 0.22, stageY: hudBot + R * 0.62, comboY: hudBot + R * 0.93,
     stageSz: Math.min(pw * 0.34, R * 0.3, 168), cloudMax: Math.min(76, pw * 0.2) };
   const gap = 10, side = 14, pwid = (pw - side * 2 - gap * 3) / 4;
+  L.yb = { x: left + pw - 116, y: L.comboY - 28, w: 106, h: 42 };
   L.pads = [0, 1, 2, 3].map(i => ({ x: left + side + i * (pwid + gap), y: conTop + 16, w: pwid, h: padH }));
   const rng = mulberry(11);
   const range = (base, amp, n) => {
@@ -1253,9 +1269,22 @@ function helpFor(b) { // 0..1: how visible the answer is inside its cloud
   if (!b || !game.tut) return 0; const N = b.seg.N, ok = game.st.okN[N] || 0;
   return N === 1 ? (ok < 2 ? 0.95 : ok < 4 ? 0.5 : 0) : N === 2 ? (ok < 3 ? 0.55 : 0) : 0;
 }
-function drawOrb(vnow, pnow, bp) {
-  const G = game, n = G.orb; if (G.curN() < 2 || G.chance || !n) return;
-  const lv = orbLv(n), R0 = L.stageSz * (0.6 + 0.02 * n), c = ['255,248,236', '255,248,236', '255,216,77', '141,246,255'][lv], pop = Math.exp(-(pnow - G.orbT) / 110) * 0.08;
+function drawOrb(vnow, pnow, bp) { const G = game; if (G.curN() >= 2 && !G.chance && G.orb) orbAt(G.orb, G.orbT, pnow, bp); }
+// the shout has a real button: it fills up, then lights up
+function drawYaho(n, orbT, pnow, bp) {
+  const r = L.yb, lv = orbLv(n), pop = Math.exp(-(pnow - orbT) / 110) * 0.1 + (lv ? bp * 0.03 * lv : 0), c = ['#fff1d6', '#fff8ec', GOLD, '#8df6ff'][lv], h = r.h - 5;
+  g.save(); g.translate(r.x + r.w / 2, r.y + r.h / 2); g.scale(1 + pop, 1 + pop); g.translate(-r.w / 2, -r.h / 2); if (!lv) g.globalAlpha = 0.72;
+  rr(g, 0, 5, r.w, h, 15); g.fillStyle = INK; g.fill();
+  rr(g, 0, 0, r.w, h, 15); g.fillStyle = lv ? c : '#5a6390'; g.fill();
+  if (!lv) { g.save(); g.clip(); g.fillStyle = '#9aa4d8'; g.fillRect(0, 0, r.w * n / ORB[0], h); g.restore(); }
+  g.lineWidth = 3; g.strokeStyle = INK; g.stroke();
+  txt('ヤッホー！', r.w / 2, lv ? 13 : h / 2 + 1, 15, lv ? INK : CREAM, lv ? { st: null } : { lw: 4 });
+  if (lv) txt(['', '★☆☆', '★★☆', '★★★'][lv], r.w / 2, 28, 11, INK, { st: null });
+  g.restore();
+}
+const inYaho = (x, y) => { const r = L.yb; return x > r.x - 8 && x < r.x + r.w + 10 && y > r.y - 8 && y < r.y + r.h + 6; };
+function orbAt(n, orbT, pnow, bp) {
+  const lv = orbLv(n), R0 = L.stageSz * (0.6 + 0.02 * n), c = ['255,248,236', '255,248,236', '255,216,77', '141,246,255'][lv], pop = Math.exp(-(pnow - orbT) / 110) * 0.08;
   const rad = R0 * (1 + pop + bp * 0.02 * lv), gr = g.createRadialGradient(L.cx, L.stageY, rad * 0.5, L.cx, L.stageY, rad);
   gr.addColorStop(0, `rgba(${c},0)`); gr.addColorStop(1, `rgba(${c},${0.2 + 0.14 * lv})`); g.fillStyle = gr; g.beginPath(); g.arc(L.cx, L.stageY, rad, 0, TAU); g.fill();
   g.lineCap = 'round';
@@ -1287,6 +1316,7 @@ function drawPlay(vnow, pnow, bp, ky) {
   drawConsole(); drawPads(vnow, pnow);
   drawHUD(vnow, pnow);
   drawCombo(pnow);
+  if (game.curN() >= 2 && game.orb && !game.chance && !game.lastOn && game.state === 'play') drawYaho(game.orb, game.orbT, pnow, bp);
   drawHint(vnow, pnow);
 }
 function drawChance(vnow, pnow) {
@@ -1437,8 +1467,8 @@ function drawPads(vnow, pnow) {
 function drawHUD(vnow, pnow) {
   const G = game, l = L.left + 16, r = L.right - 16, y0 = L.top;
   G.disp += (G.score - G.disp) * 0.18; if (Math.abs(G.score - G.disp) < 1) G.disp = G.score;
-  txt('SCORE', l, y0 + 9, 11, CREAM, { al: 'left', f: FB, w: 800, st: null });
-  const pw = pill(L.cx, y0 + 22, G.lastOn ? 'LAST CALL' : G.chance ? 'CHANCE!' : G.tut ? `${['', 'ひとつ', 'ふたつ', 'みっつ'][G.curN()] || G.curN() + 'つ'}前` : `${G.curN()}-BACK`, 19, CREAM, INK), sc = fmt(G.disp);
+  txt('スコア', l, y0 + 9, 11, CREAM, { al: 'left', f: FB, w: 800, st: null });
+  const pw = pill(L.cx, y0 + 22, G.lastOn ? 'ラスト' : G.chance ? 'チャンス！' : `${G.curN()}つ前の子`, 18, CREAM, INK), sc = fmt(G.disp);
   g.font = `400 23px ${FD}`; const avail = L.cx - pw / 2 - 10 - l, sw = g.measureText(sc).width;
   txt(sc, l, y0 + 30, sw > avail ? Math.max(12, 23 * avail / sw) : 23, CREAM, { al: 'left', lw: 5 });
   const by = y0 + 54, bh = 14;
@@ -1458,9 +1488,9 @@ function drawHUD(vnow, pnow) {
     rr(g, x1, by, w, bh, 7); g.lineWidth = 2.5; g.strokeStyle = INK; g.stroke();
   }
   const N = G.curN(), need = NEED(N), py = y0 + 80, sp = Math.min(17, (L.pw - 150) / need), x0 = L.cx - sp * (need - 1) / 2 + 22;
-  if (N < TOPN) {
+  if (N < G.top || G.goal()) {
     const close = !G.changing && G.streak >= need - 3, pr = close ? 1 + 0.35 * beatPulse(vnow, pnow) : 1;
-    txt(close ? 'あと' + (need - G.streak) : 'NEXT', x0 - 30, py, close ? 12 : 10, close ? YEL : CREAM, { f: FB, w: 800, st: close ? INK : null, lw: 3 });
+    txt(close ? 'あと' + (need - G.streak) : G.goal() ? 'クリアまで' : 'つぎまで', x0 - 13, py, close ? 12 : 10, close ? YEL : CREAM, { al: 'right', f: FB, w: 800, st: close ? INK : null, lw: 3 });
     for (let i = 0; i < need; i++) {
       const on = i < G.streak || G.changing;
       g.beginPath(); g.arc(x0 + i * sp, py, (on ? 6 : 5) * (on ? pr : 1), 0, TAU); g.fillStyle = on ? YEL : 'rgba(10,14,50,0.45)'; g.fill();
@@ -1476,14 +1506,14 @@ function heart(x, y, s, blink) {
 function drawCombo(pnow) {
   const c = game.combo; if (c < 3 || game.state !== 'play' || (fx.ann && fx.ann.low)) return;
   const k = clamp((pnow - fx.comboT) / 150, 0, 1), s = 1 + 0.3 * (1 - eOut(k)), hot = game.tier() >= 2;
-  g.save(); g.translate(L.cx, L.comboY); g.scale(s, s);
+  g.save(); g.translate(L.cx - (game.curN() >= 2 ? 42 : 0), L.comboY); g.scale(s, s); // leaves room for the shout button
   txt(String(c), -4, 2, 36, hot ? YEL : CREAM, { al: 'right', lw: 7 });
   txt('COMBO', 4, -8, 13, CREAM, { al: 'left', lw: 4 });
   txt('×' + MULT(c).toFixed(1), 4, 11, 14, YEL, { al: 'left', lw: 4 });
   g.restore();
 }
 function drawHint(vnow, pnow) {
-  if (!HINT && !game.tut && save.seen.orb < 3 && orbLv(game.orb) && !game.chance && game.state === 'play' && !fx.ann) pill(L.cx, L.stageY + L.stageSz * 0.5 + 20, orbLv(game.orb) < 2 ? 'ここをタップで ヤッホー！ 待つともっと大きく' : 'ミスで割れる前に、タップで ヤッホー！', 12, '#8df6ff', INK);
+  if (!HINT && !game.tut && save.seen.orb < 3 && orbLv(game.orb) && !game.chance && game.state === 'play' && !fx.ann) { pill(L.cx - 46, L.stageY + L.stageSz * 0.5 + 20, orbLv(game.orb) < 2 ? '光がたまった！ →' : 'ミスする前に！ →', 13, '#8df6ff', INK); lesson.arrow(L.yb.x + L.yb.w / 2, L.yb.y - 6, pnow); }
   const b = HINT; if (!b) return;
   const i = b.target.sym, r = L.pads[i], bob = Math.sin(pnow / 110) * 5;
   rr(g, r.x - 5, r.y - 5, r.w + 10, r.h + 4, 22); g.lineWidth = 4 + 2 * Math.sin(pnow / 110); g.strokeStyle = YEL; g.stroke();
@@ -1531,6 +1561,112 @@ function drawFX(dt, pnow) {
     }
   }
 }
+
+/* =========================================================
+   Practice: the rule, one idea at a time. Nothing moves on until you answer.
+   ========================================================= */
+const lesson = {
+  STEPS: [{ N: 0, need: 3 }, { N: 1, need: 4 }, { N: 2, need: 4 }, { yaho: 1, need: 1 }, { ring: 1, N: 1, need: 3 }],
+  i: 0, cards: [], mode: null,
+  begin(mode) { // mode: the game to go on to, or null when opened from the help
+    if (!snd.init()) { toast('このブラウザでは音が鳴らせません'); return; }
+    snd.unlock(); game.quit(); fx.reset(); game.seg = null; game.N = 2; game.combo = 0; game.chance = null;
+    this.mode = mode; scene = 'lesson';
+    for (const id of ['result', 'pause', 'howto', 'settings', 'title', 'ready']) $(id).hidden = true;
+    $('pauseBtn').hidden = true; $('skipBtn').hidden = false;
+    if (document.activeElement) document.activeElement.blur();
+    this.step(0);
+  },
+  later(ms, f) { this.at = performance.now() + ms; this.fn = f; },
+  update(pnow) {
+    if (this.at && pnow >= this.at) { const f = this.fn; this.at = 0; f(); }
+    if (this.S.ring && this.ask && pnow > this.ringT + 420) this.ringT = pnow + 1500; // the ring simply comes round again
+    if (this.S.ring && this.ask && !this.ticked && pnow >= this.ringT) { this.ticked = 1; snd.osc('sine', 1320, snd.now + 0.005, 0.08, 0.1, snd.sfx); }
+    if (this.ringT > pnow) this.ticked = 0;
+  },
+  tell(a, b) { this.say = a; this.sub = b || ''; this.sayT = performance.now(); },
+  step(k) {
+    if (k >= this.STEPS.length) { this.finish(); return; }
+    this.i = k; this.S = this.STEPS[k]; this.ok = 0; this.cards = []; this.ask = false; this.tries = 0; this.at = 0; this.ringT = 0;
+    if (this.S.yaho) { this.orbT = performance.now(); this.ask = true; this.tell('光がたまったら「ヤッホー！」', '右下のボタンをタップ。ミスすると光は消えるよ'); snd.orbUp(chordAt(0, 2), 2); return; }
+    this.tell(['出てきた子と、同じボタンをタップ！', 'こんどは「1つ前の子」をタップ！', 'つぎは「2つ前の子」！', '', '輪が雲に重なったら、タップ！'][k], ['まずは、ボタンにさわってみよう', 'まずは、この子をおぼえてね', '2人おぼえるよ', '', 'ここだけタイミングの練習。何度でもOK'][k]);
+    this.later(k ? 900 : 300, () => this.push());
+  },
+  push() {
+    const c = this.cards, N = this.S.N, no = c.slice(-2).map(x => x.sym); let sym; do sym = randi(4); while (no.includes(sym));
+    c.push({ sym, t0: performance.now() }); this.sing(sym); this.tries = 0;
+    if (c.length <= N) { if (this.i === 2) this.tell(c.length === 1 ? '1人目をおぼえて！' : '2人目もおぼえて！', '前の子は、雲にかくれるよ'); this.later(this.i === 4 ? 900 : 1700, () => this.push()); return; }
+    this.ask = true;
+    if (this.S.ring) { this.ringT = performance.now() + 1700; return; }
+    if (N === 1) this.tell('1つ前の子は、だれだった？', this.ok < 2 ? 'いま見えている子ではなく、雲の中の子だよ' : 'こんどは見えないよ。思い出してタップ！');
+    if (N === 2) this.tell('2つ前の子は、だれだった？', this.ok < 1 ? '黄色い丸がついた、左の雲の子だよ' : '時間はあるから、ゆっくり思い出そう');
+  },
+  sing(sym) { snd.voice(sym, snd.now + 0.02, 69 + TONES[1][sym], 1.3, snd.sfx); },
+  target() { return this.cards[this.cards.length - 1 - (this.S.N || 0)]; },
+  tap(sym) {
+    if (!$('ready').hidden) return;
+    fx.press(sym); hap('tap', true); this.sing(sym);
+    if (!this.ask || this.S.yaho) return;
+    const t = this.target(), now = performance.now(), p = this.S.N ? slotPos(this.S.N, this.S.N) : slotPos(0, 0);
+    if (sym !== t.sym) {
+      this.tries++; t.peek = true; fx.pads[sym].bad = now; snd.nope();
+      this.tell(`${CH[sym].n}じゃないよ`, this.S.N ? `雲の中は「${CH[t.sym].n}」。もう一度！` : `「${CH[t.sym].n}」と同じボタンをさがそう`); return;
+    }
+    if (this.S.ring) {
+      const d = now - this.ringT, w = 190 + this.tries * 50; // the window grows, so nobody gets stuck here
+      if (Math.abs(d) > w) { this.tries++; this.tell(d < 0 ? 'はやい！ もう少し待って' : 'おそい！ もう少し早く', '輪と雲が重なる瞬間だよ'); this.ringT = now + 1700; return; }
+    }
+    this.ask = false; this.ok++; t.rev = now;
+    fx.beam(sym, p.x, p.y, 13); fx.pads[sym].ok = now; fx.ring(p.x, p.y, p.sz * 0.5, p.sz * 1.3, YEL, 0.4, 7);
+    fx.burst(p.x, p.y, 12, [CH[sym].c, YEL, WHITE], { sp: 320, size: 7, shape: 'n', grav: 320, life: 0.8 });
+    snd.sparkle(chordAt(0, Math.max(1, this.S.N))); fx.answerBack(1, 0.9, 8);
+    const left = this.S.need - this.ok;
+    this.tell(this.S.ring ? 'ぴったり！' : 'せいかい！', left > 0 ? `あと${left}回` : 'ばっちり！');
+    this.later(left > 0 ? 900 : 1300, left > 0 ? () => this.push() : () => this.step(this.i + 1));
+  },
+  yaho() {
+    if (!this.S.yaho || !this.ask) return;
+    this.ask = false; this.ok = 1; snd.yaho(chordAt(0, 2), 2); hap('big', true); fx.yaho(2, ORB_PT[2] * 2);
+    this.tell('いい声！ ライフも回復するよ', '★がふえるまで待つと、もっと強くなる'); this.later(2600, () => this.step(this.i + 1));
+  },
+  finish() { save.lesson = true; persist(); snd.jingle(chordAt(0, 2)); fx.confetti(40); $('skipBtn').hidden = true; $('readyLv').textContent = `レベル：${LV[save.lv].n}`; this.at = 0; ui.open('ready'); },
+  skip() { save.lesson = true; persist(); if (this.mode) startGame(this.mode); else ui.title(); },
+  draw(pnow, vnow, bp) {
+    const S = this.S, C = this.cards, N = S.N || 0, n = C.length;
+    g.fillStyle = 'rgba(10,14,50,0.22)'; g.beginPath(); g.ellipse(L.cx, L.stageY + L.stageSz * 0.53, L.stageSz * 0.45, L.stageSz * 0.09, 0, 0, TAU); g.fill();
+    if (S.yaho) { if (this.ask) orbAt(9, this.orbT, pnow, bp); creature(g, 0, L.cx, L.stageY, L.stageSz, { mouth: this.ask ? 0 : 1, mood: 'happy' }); }
+    drawBeams(pnow);
+    let see = null;
+    if (n) {
+      const e = eOut(clamp((pnow - C[n - 1].t0) / 280, 0, 1));
+      for (let s = Math.min(N, n - 1); s >= 0; s--) {
+        const c = C[n - 1 - s], to = slotPos(s, N), fr = slotPos(Math.max(0, s - 1), N), x = lerp(fr.x, to.x, e), y = lerp(fr.y, to.y, e);
+        if (s === 0) { const A = act(c.sym, (pnow - c.t0) / 1000, 1), k = L.stageSz / 110, r = c.rev ? clamp((pnow - c.rev) / 300, 0, 1) : 0; creature(g, c.sym, to.x + A.dx * k, to.y + A.dy * k, L.stageSz * (0.8 + 0.2 * e), { sq: A.sq, rot: A.rot, wink: A.wink, mouth: clamp(1 - (pnow - c.t0) / 400, 0, 1), mood: r ? 'happy' : null }); continue; }
+        if (c.rev) { creature(g, c.sym, x, y - 8, to.sz * 1.05, { mood: 'happy' }); continue; }
+        const aim = s === N && this.ask, help = c.peek || S.ring ? 0.95 : aim && this.ok < (N === 1 ? 2 : 1) ? 0.9 : 0; if (aim) see = c;
+        cloud(g, x, y, to.sz * (s === 1 ? lerp(0.5, 1, e) : 1), { a: 1 - 0.75 * help, blink: blinkAt(s, pnow) }); if (help) creature(g, c.sym, x, y, to.sz * 0.8, { a: help });
+      }
+      if (N) pill(L.cx, L.stageY + L.stageSz * 0.5 + 20, n > N ? 'いまの子（これは次のためにおぼえる）' : 'おぼえて！', 12, CREAM, INK);
+      if (N && n > N) {
+        const p = slotPos(N, N), R1 = p.sz * 0.62; g.save(); g.translate(p.x, p.y); g.rotate(pnow / 900); g.setLineDash([R1 * 0.34, R1 * 0.24]); g.lineWidth = 3; g.strokeStyle = YEL; g.beginPath(); g.arc(0, 0, R1 * 1.2, 0, TAU); g.stroke(); g.restore();
+        pill(p.x, p.y + p.sz * 0.66 + 12, `${N}つ前`, 12, YEL, INK);
+        if (S.ring && this.ask) { const d = (this.ringT - pnow) / 1100; if (d < 1) { g.strokeStyle = Math.abs(d) < 0.16 ? YEL : '#fff'; g.lineWidth = Math.abs(d) < 0.16 ? 8 : 5; g.beginPath(); g.arc(p.x, p.y, R1 * (1.15 + Math.max(0, d) * 1.7), 0, TAU); g.stroke(); } }
+      }
+    }
+    drawConsole(); drawPads(vnow, pnow);
+    if (S.yaho && this.ask) { drawYaho(9, this.orbT, pnow, bp + 0.6); this.arrow(L.yb.x + L.yb.w / 2, L.yb.y - 6, pnow); }
+    else if (this.ask && ((this.ok === 0 && this.i < 2) || this.tries > 1) && !S.ring) { const r = L.pads[this.target().sym]; this.arrow(r.x + r.w / 2, r.y - 8, pnow); }
+    // speech card
+    const x = L.left + 12, w = L.pw - 24, y = L.top + 48, h = 62, k = 1 + 0.04 * Math.exp(-(pnow - this.sayT) / 90);
+    this.STEPS.forEach((_, j) => { rr(g, L.left + 14 + j * 30, L.top + 18, 24, 9, 5); g.fillStyle = j < this.i ? '#33d39a' : j === this.i ? YEL : 'rgba(255,241,214,0.35)'; g.fill(); g.lineWidth = 2; g.strokeStyle = INK; g.stroke(); });
+    g.save(); g.translate(L.cx, y + h / 2); g.scale(k, k); g.translate(-L.cx, -y - h / 2);
+    rr(g, x, y + 5, w, h, 18); g.fillStyle = INK; g.fill(); rr(g, x, y, w, h, 18); g.fillStyle = CREAM; g.fill(); g.lineWidth = 3; g.strokeStyle = INK; g.stroke();
+    const fit = (str, yy, z, o) => { g.font = `${o.w || 400} ${z}px ${o.f || FD}`; const m = g.measureText(str).width; txt(str, L.cx, yy, Math.min(z, z * (w - 26) / m), INK, { ...o, st: null }); };
+    fit(this.say, y + 23, 19, {}); if (this.sub) fit(this.sub, y + 46, 13, { f: FB, w: 800 });
+    g.restore();
+  },
+  arrow(x, y, pnow) { g.save(); g.translate(x, y + Math.sin(pnow / 110) * 5); g.beginPath(); g.moveTo(-14, -18); g.lineTo(14, -18); g.lineTo(0, 0); g.closePath(); g.fillStyle = YEL; g.fill(); g.lineWidth = 3; g.strokeStyle = INK; g.lineJoin = 'round'; g.stroke(); g.restore(); },
+};
 
 // ---- main loop ----
 let scene = 'title', lastP = performance.now();
@@ -1587,6 +1723,10 @@ function draw() {
     g.restore();
     if (fx.dim > 0.01) { const d = g.createRadialGradient(L.cx, L.stageY, L.stageSz * 0.35, L.cx, L.stageY, L.stageSz * 1.9); d.addColorStop(0, `rgba(8,10,40,${fx.dim * 0.15})`); d.addColorStop(1, `rgba(8,10,40,${fx.dim})`); g.fillStyle = d; g.fillRect(-20, -20, W + 40, H + 40); }
     drawPlay(vnow, pnow, bp, ky);
+  } else if (scene === 'lesson') {
+    fx.hops = fx.hops.filter(h => pnow - h.t0 < 600);
+    const pi = lesson.i % 5; drawWorld(palMix(pi, 0, 0, 0), pnow, bp * 0.4, L.stageY, L.stageSz, L.stageY + L.stageSz * 0.5, pi);
+    lesson.update(pnow); lesson.draw(pnow, vnow, bp);
   } else {
     drawWorld(palMix(0, 0, 0, 0), pnow, bp * 0.5, L.tStageY, L.tSz * 1.7, L.tStageY + L.tSz * 0.5);
     drawTitle(pnow);
@@ -1612,7 +1752,9 @@ function padAt(x, y) {
 }
 cv.addEventListener('pointerdown', e => {
   e.preventDefault();
+  if (scene === 'lesson') { const i = padAt(e.clientX, e.clientY); if (i >= 0) lesson.tap(i); else if (inYaho(e.clientX, e.clientY)) lesson.yaho(); return; }
   if (scene === 'play') {
+    if (!game.paused && inYaho(e.clientX, e.clientY)) { game.release(); return; }
     const i = padAt(e.clientX, e.clientY);
     if (i >= 0 && !game.paused) { if (game.state === 'play') hap('tap', true, game.tier()); game.tap(i, e.timeStamp || performance.now()); }
     else if (i < 0 && !game.paused && e.clientY < L.conTop - 16 && e.clientY > L.hudBot - 10) game.release();
@@ -1628,6 +1770,7 @@ cv.addEventListener('pointerdown', e => {
 }, { passive: false });
 const KEYS = { d: 0, f: 1, j: 2, k: 3, 1: 0, 2: 1, 3: 2, 4: 3, ArrowLeft: 0, ArrowDown: 1, ArrowUp: 2, ArrowRight: 3 };
 window.addEventListener('keydown', e => {
+  if (scene === 'lesson' && !e.repeat && $('ready').hidden) { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (KEYS[k] !== undefined) { e.preventDefault(); lesson.tap(KEYS[k]); } else if (k === 'g' || k === 'h') lesson.yaho(); return; }
   if (scene !== 'play' || game.state !== 'play' || e.repeat) return;
   if (e.key === ' ' && document.activeElement && document.activeElement.tagName === 'BUTTON' && game.paused) return;
   if (e.key === 'Escape' || e.key === ' ') { e.preventDefault(); if (game.paused) resumeGame(); else game.pause(); return; }
@@ -1643,30 +1786,32 @@ document.addEventListener('dblclick', e => e.preventDefault());
    ========================================================= */
 const TITLES = ['', 'みならいやまびこ', 'こだまの芽', 'こだま使い', 'メモリーランナー', 'ブレインDJ', '記憶の達人', 'やまびこ仙人', '人間メトロノーム', '伝説のやまびこ'];
 const ui = {
-  open(id) { $(id).hidden = false; },
+  open(id) { if (id === 'pause') $('pLead').innerHTML = `いまタップするのは<b>${game.curN()}つ前の子</b>。<br>再開すると、おぼえるところから始まるよ。`; $(id).hidden = false; },
   close(id) { $(id).hidden = true; },
   title() {
     scene = 'title'; game.quit(); fx.reset();
-    for (const id of ['result', 'pause', 'howto', 'settings']) ui.close(id);
-    $('pauseBtn').hidden = true; $('title').hidden = false;
+    for (const id of ['result', 'pause', 'howto', 'settings', 'ready']) ui.close(id);
+    $('pauseBtn').hidden = $('skipBtn').hidden = true; $('title').hidden = false;
     refreshTitle(); requestAnimationFrame(layoutTitle);
   },
   result(r) {
     if (scene !== 'play') return;
     $('pauseBtn').hidden = true;
-    $('rHead').textContent = r.mode === 'jam' ? 'FINISH!' : 'GAME OVER';
-    $('rN').textContent = `${r.maxN}-BACK`;
+    $('rHead').textContent = `${r.cleared ? 'クリア！' : r.mode === 'jam' ? 'おつかれさま' : 'ゲームオーバー'}・${LV[r.lv].n}`;
+    $('rN').textContent = `${r.maxN}つ前`;
     $('rTitle').textContent = TITLES[Math.min(r.maxN, TITLES.length - 1)];
     $('rNew').hidden = !r.isNew;
     $('rCombo').textContent = r.combo;
     $('rAcc').textContent = Math.round(r.acc * 100) + '%';
     $('rPerf').textContent = r.perfect;
-    if (r.mode === 'jam') { $('rXL').textContent = '平均N'; $('rX').textContent = r.avgN.toFixed(1); }
+    if (r.mode === 'jam') { $('rXL').textContent = '平均'; $('rX').textContent = r.avgN.toFixed(1); }
     else { $('rXL').textContent = 'ヤッホー'; $('rX').textContent = r.st.yaho; }
     ui.last = r;
     const c = coach(r); $('rTip').innerHTML = ''; const h = document.createElement('b'); h.textContent = c[0]; $('rTip').append(h, c[1]);
     $('rLag').hidden = !r.lag; $('rLag').textContent = `タップが${r.lag > 0 ? '遅め' : '早め'}：判定を自動で合わせる`;
-    $('againN').textContent = `${save.startN}-BACK からスタート`;
+    $('againN').textContent = `${LV[r.lv].n}・${startAt()}つ前から`;
+    const up = r.lv < 3 && r.maxN >= [3, 4, 5][r.lv], down = !up && r.lv > 0 && r.mode === 'arcade' && r.st.ok < 15 && r.maxN <= r.startN; ui.next = up ? r.lv + 1 : r.lv - 1;
+    $('rLv').hidden = !up && !down; if (up || down) $('rLv').textContent = up ? `「${LV[ui.next].n}」に挑戦する` : `「${LV[ui.next].n}」で遊ぶ`;
     drawHist();
     $('rClose').hidden = !r.close; $('rClose').textContent = r.close;
     ui.open('result'); ui.shownT = performance.now();
@@ -1680,7 +1825,7 @@ const ui = {
 function coach(r) {
   const st = r.st, bad = st.miss;
   if (st.resp < 5) return ['コツ', '前の子の名前を、小さく口ずさみながら叩こう。'];
-  if (r.acc >= 0.93) return ['まだ余裕あり', 'スタートのNをひとつ上げると、ちょうどいい手ごたえに。'];
+  if (r.acc >= 0.93) return ['まだ余裕あり', r.lv < 3 ? 'レベルをひとつ上げると、ちょうどいい手ごたえに。' : 'その調子で、もうひとつ先の場所へ。'];
   if (st.none >= bad * 0.5) return ['手が止まりがち', '迷ったら勘でタップ。止まらないほうが、流れに戻りやすい。'];
   if (st.near >= (bad - st.none) * 0.5) return ['となりの子とまちがえ', `順番のズレが多め。${r.maxN >= 3 ? '2〜3体ずつのかたまりで' : '「ポン・ピコ」と声に出して'}おぼえてみよう。`];
   return ['コツ', '形・色・声のうち、おぼえやすいものをひとつ決めて追いかけよう。'];
@@ -1691,35 +1836,40 @@ function drawHist() {
   h.forEach((x, i) => { const b = document.createElement('i'); b.style.height = Math.max(8, x[0] / top * 100) + '%'; if (i === h.length - 1) { b.className = 'now'; b.dataset.v = x[0].toFixed(1); } bars.append(b); });
 }
 function refreshTitle() {
-  const b = save.best;
-  $('bestLine').textContent = save.plays ? `${b.arcade ? `ベスト ${fmt(b.arcade)}　・　` : ''}最高 ${save.bestN}-BACK` : '前に出た子を、ビートに乗って呼び返そう';
-  const max = Math.min(save.bestN, TOPN);
-  save.startN = clamp(save.startN, 1, max);
-  $('startRow').hidden = max <= 1;
-  $('nVal').textContent = `${save.startN}-BACK`;
-  $('nDown').disabled = save.startN <= 1; $('nUp').disabled = save.startN >= max;
+  const V = LV[save.lv], best = save.best['arcade' + save.lv];
+  $('bestLine').textContent = best ? `「${V.n}」のベスト ${fmt(best)}` : save.plays ? 'レベルをえらんでね' : 'はじめての人は「やさしい」がおすすめ';
+  document.querySelectorAll('#levels button').forEach((b, i) => { b.setAttribute('aria-checked', i === save.lv); });
+  $('lvDesc').textContent = V.d;
+  const max = Math.min(save.bestN, TOPN); $('startRow').hidden = save.lv !== 3 || max <= 3; // experts may start as far in as they have been
+  $('nVal').textContent = `${startAt()}つ前`; $('nDown').disabled = startAt() <= 3; $('nUp').disabled = startAt() >= max;
 }
 function toast(s) { const t = $('toast'); t.textContent = s; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => t.hidden = true, 1800); }
+const startAt = () => save.lv === 3 ? clamp(save.startN, 3, Math.max(3, Math.min(save.bestN, TOPN))) : LV[save.lv].N;
 let pendingMode = 'arcade';
 function startGame(mode, quick) {
   if (!snd.init()) { toast('このブラウザでは音が鳴らせません'); return; }
   snd.unlock();
   pendingMode = mode;
-  for (const id of ['result', 'pause', 'howto', 'settings', 'title']) $(id).hidden = true;
-  scene = 'play'; $('pauseBtn').hidden = false;
+  for (const id of ['result', 'pause', 'howto', 'settings', 'title', 'ready']) $(id).hidden = true;
+  $('skipBtn').hidden = true; scene = 'play'; $('pauseBtn').hidden = false;
   if (document.activeElement) document.activeElement.blur();
-  game.start(mode, save.tutorial ? save.startN : 1, quick);
+  game.start(mode, startAt(), quick);
 }
 function tryStart(mode) {
   snd.init(); snd.unlock(); snd.ui();
-  startGame(mode);
+  if (!save.lesson) lesson.begin(mode); else startGame(mode);
 }
 function resumeGame() { snd.unlock(); ui.close('pause'); game.resume(); }
 const on = (id, f) => $(id).addEventListener('click', f);
 on('playArcade', () => tryStart('arcade'));
 on('playJam', () => tryStart('jam'));
 on('howBtn', () => { pendingMode = 'arcade'; snd.init(); snd.unlock(); snd.ui(); ui.open('howto'); });
-on('howGo', () => startGame(pendingMode));
+on('howGo', () => lesson.begin(null));
+on('skipBtn', () => lesson.skip());
+on('readyGo', () => startGame(lesson.mode || 'arcade'));
+on('readyAgain', () => lesson.begin(lesson.mode));
+on('rLv', () => { if (performance.now() - ui.shownT < 350) return; save.lv = ui.next; persist(); startGame(ui.last.mode, true); });
+document.querySelectorAll('#levels button').forEach((b, i) => b.addEventListener('click', () => { save.lv = i; persist(); refreshTitle(); requestAnimationFrame(layoutTitle); snd.init(); snd.unlock(); snd.ui(); }));
 on('howClose', () => { snd.ui(); ui.close('howto'); });
 on('setBtn', () => {
   snd.init(); snd.unlock(); snd.ui();
@@ -1730,15 +1880,15 @@ $('sVol').addEventListener('input', e => { save.set.vol = +e.target.value; snd.s
 $('sVol').addEventListener('change', () => snd.ui());
 $('sHap').addEventListener('change', e => { save.set.haptics = e.target.checked; persist(); hap('tap', true); });
 $('sOff').addEventListener('input', e => { save.set.offset = +e.target.value; $('sOffV').textContent = save.set.offset + 'ms'; persist(); });
-on('sTut', () => { save.tutorial = false; save.seen = { ...DEF.seen }; persist(); toast('次のプレイでヒントが出ます'); });
+on('sTut', () => { save.tutorial = false; save.seen = { ...DEF.seen }; persist(); lesson.begin(null); });
 on('sReset', e => {
   const b = e.currentTarget;
-  if (b.dataset.armed) { save.best = { arcade: 0, jam: 0 }; save.bestN = 1; save.startN = 1; save.plays = 0; save.hist = []; save.tutorial = false; save.seen = { ...DEF.seen }; persist(); refreshTitle(); b.textContent = '記録をリセット'; delete b.dataset.armed; toast('記録をリセットしました'); }
+  if (b.dataset.armed) { save.best = {}; save.bestN = 1; save.startN = 3; save.lv = 0; save.lesson = false; save.plays = 0; save.hist = []; save.tutorial = false; save.seen = { ...DEF.seen }; persist(); refreshTitle(); b.textContent = '記録をリセット'; delete b.dataset.armed; toast('記録をリセットしました'); }
   else { b.dataset.armed = 1; b.textContent = 'もう一度押すとリセット'; setTimeout(() => { if (b.dataset.armed) { delete b.dataset.armed; b.textContent = '記録をリセット'; } }, 3000); }
 });
 on('sClose', () => { snd.ui(); ui.close('settings'); });
-on('nDown', () => { save.startN = Math.max(1, save.startN - 1); persist(); refreshTitle(); snd.ui(); });
-on('nUp', () => { save.startN = Math.min(save.bestN, TOPN, save.startN + 1); persist(); refreshTitle(); snd.ui(); });
+on('nDown', () => { save.startN = Math.max(3, startAt() - 1); persist(); refreshTitle(); snd.ui(); });
+on('nUp', () => { save.startN = Math.min(save.bestN, TOPN, startAt() + 1); persist(); refreshTitle(); snd.ui(); });
 on('pauseBtn', () => game.pause());
 on('pResume', resumeGame);
 on('pQuit', () => { if (game.state === 'play' && game.st.resp >= 5) game.result(); ui.title(); });
@@ -1747,7 +1897,7 @@ on('again', () => { if (performance.now() - ui.shownT > 350) startGame(ui.last ?
 on('toTitle', () => { snd.ui(); ui.title(); });
 on('share', async () => {
   const r = ui.last; if (!r) return;
-  const s = `やまびこビート ${r.mode === 'jam' ? '3分ジャム' : 'アーケード'}で ${r.maxN}-BACK 到達！ スコア ${fmt(r.score)} / 最大${r.combo}コンボ`;
+  const s = `やまびこビート「${LV[r.lv].n}」で ${r.maxN}つ前（${r.maxN}-BACK）まで到達！ スコア ${fmt(r.score)} / 最大${r.combo}コンボ`;
   try { if (navigator.share && window.top === window.self) { await navigator.share({ text: s }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(s); toast('結果をコピーしました'); } catch (e) { toast(s); }
 });
@@ -1786,5 +1936,5 @@ on('sInstall', async () => { if (!installEvt) return; installEvt.prompt(); try {
 if ('serviceWorker' in navigator && location.protocol === 'https:' && window.top === window.self) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
 }
-window.__yb = { game, snd, fx, get save() { return save; }, ui, startGame };
+window.__yb = { game, snd, fx, get save() { return save; }, ui, startGame, lesson };
 }

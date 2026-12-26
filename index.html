@@ -21,23 +21,28 @@
 <body>
 <canvas id="cv"></canvas>
 
+<button id="skipBtn" class="skipbtn" hidden>スキップ</button>
 <button id="pauseBtn" class="pausebtn" aria-label="ポーズ" hidden><i></i><i></i></button>
 
 <section id="title" class="screen">
   <h1 class="logo"><span class="l1">やまびこ</span><span class="l2">ビート</span></h1>
-  <p class="tag">N拍前を、叩け。</p>
+  <p class="tag">さっきの子を、叩け。</p>
   <div class="console" id="titleConsole">
     <p class="best" id="bestLine">前に出た子を、ビートに乗って呼び返そう</p>
-    <div class="startn" id="startRow" hidden>
-      <span>スタート</span>
-      <button id="nDown" aria-label="Nを下げる">‹</button>
-      <b id="nVal">1-BACK</b>
-      <button id="nUp" aria-label="Nを上げる">›</button>
+    <div class="levels" id="levels" role="radiogroup" aria-label="レベル">
+      <button role="radio">やさしい</button><button role="radio">ふつう</button><button role="radio">むずかしい</button><button role="radio">たつじん</button>
     </div>
-    <button class="btn big yellow" id="playArcade">アーケード<small>ライフが尽きるまで、どこまでNを上げられる？</small></button>
-    <button class="btn mint" id="playJam">3分ジャム<small>ゲームオーバーなし。自分のペースで</small></button>
+    <p class="lvdesc" id="lvDesc"></p>
+    <div class="startn" id="startRow" hidden>
+      <span>はじまり</span>
+      <button id="nDown" aria-label="下げる">‹</button>
+      <b id="nVal">3つ前</b>
+      <button id="nUp" aria-label="上げる">›</button>
+    </div>
+    <button class="btn big yellow" id="playArcade">スタート<small>ライフがなくなるまで</small></button>
+    <button class="btn mint" id="playJam">3分だけあそぶ<small>ゲームオーバーなし</small></button>
     <div class="row">
-      <button class="btn small" id="howBtn">あそびかた</button>
+      <button class="btn small" id="howBtn">れんしゅう</button>
       <button class="btn small" id="setBtn">設定</button>
     </div>
     <p class="note">音を出してあそんでね（マナーモードは解除）</p>
@@ -46,21 +51,20 @@
 
 <section id="howto" class="overlay" hidden>
   <div class="card">
-    <h2>あそびかた</h2>
-    <p class="lead">見えている子ではなく、<b>Nつ前に出た子</b>を呼び返そう。</p>
-    <div class="demo" aria-label="2-BACKの例">
-      <p class="dhead">2-BACK の例</p>
+    <h2>れんしゅう</h2>
+    <p class="lead">いま見えている子ではなく、<b>前に出た子</b>をタップするゲームです。</p>
+    <div class="demo" aria-label="2つ前の例">
+      <p class="dhead">「2つ前」の例</p>
       <div class="drow" id="dTop"><span>ステージ</span><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <div class="drow" id="dBot"><span>叩く子</span><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <p class="dsay" id="dSay"></p>
     </div>
     <ul class="rules">
-      <li>出番が終わった子は<b>雲に隠れる</b>。頭の中でおぼえておこう</li>
-      <li>白いリングが<b>重なる瞬間</b>に叩くと PERFECT</li>
-      <li>正解で育つ<b>こだま玉</b>。舞台をタップで「ヤッホー！」。待つほど大きいけど、ミスすると割れる</li>
-      <li>ゲージが満ちると、次の場所へ</li>
+      <li>画面の上に出る<b>「1つ前」「2つ前」</b>が、答える相手</li>
+      <li>白い輪が、黄色い丸の雲に<b>重なったらタップ</b></li>
+      <li>正解で光がたまる。右下の<b>「ヤッホー！」</b>で回復</li>
     </ul>
-    <button class="btn big yellow" id="howGo">やってみる！</button>
+    <button class="btn big yellow" id="howGo">れんしゅうする<small>約1分。時間制限なし</small></button>
     <button class="btn small" id="howClose">とじる</button>
   </div>
 </section>
@@ -72,10 +76,10 @@
     <label class="set"><span>振動（対応端末のみ）</span><input type="checkbox" id="sHap" class="tog"></label>
     <label class="set col"><span>タイミング補正 <b id="sOffV">0ms</b></span>
       <input type="range" id="sOff" min="-300" max="300" step="5">
-      <small>判定に「SLOW」が多いならプラスへ、「FAST」が多いならマイナスへ</small></label>
+      <small>「おそい」がよく出るならプラスへ、「はやい」がよく出るならマイナスへ</small></label>
     <button class="btn small mint" id="sInstall" hidden>アプリとしてインストール</button>
     <p class="hint">パソコンは D・F・J・K キーでも叩けます。iPhoneはSafariの共有ボタン →「ホーム画面に追加」で、アプリとして全画面で遊べます。</p>
-    <button class="btn small" id="sTut">チュートリアルをもう一度</button>
+    <button class="btn small" id="sTut">れんしゅうをもう一度</button>
     <button class="btn small danger" id="sReset">記録をリセット</button>
     <button class="btn" id="sClose">とじる</button>
   </div>
@@ -84,7 +88,7 @@
 <section id="pause" class="overlay" hidden>
   <div class="card">
     <h2>ひとやすみ</h2>
-    <p class="lead">再開すると、いまのNで仕切り直すよ。</p>
+    <p class="lead" id="pLead"></p>
     <button class="btn big yellow" id="pResume">つづける</button>
     <button class="btn small" id="pQuit">やめる</button>
   </div>
@@ -92,8 +96,8 @@
 
 <section id="result" class="overlay" hidden>
   <div class="card">
-    <p class="rhead" id="rHead">GAME OVER</p>
-    <div class="reach"><span>到達</span><b id="rN">1-BACK</b></div>
+    <p class="rhead" id="rHead">ゲームオーバー</p>
+    <div class="reach"><span>到達</span><b id="rN">1つ前</b></div>
     <p class="rtitle" id="rTitle"></p>
     <p class="rclose" id="rClose" hidden></p>
     <div class="rscore"><span>SCORE</span><b id="rScore">0</b><em id="rNew" hidden>NEW RECORD!</em></div>
@@ -104,13 +108,23 @@
       <li><span id="rXL">ゴールド</span><b id="rX">0</b></li>
     </ul>
     <p class="rtip" id="rTip"></p>
-    <div class="rhist" id="rHist" hidden><span>平均N<br>の推移</span><div id="rBars"></div></div>
+    <div class="rhist" id="rHist" hidden><span>これまで<br>の記録</span><div id="rBars"></div></div>
     <button class="btn small mint" id="rLag" hidden></button>
     <button class="btn big yellow" id="again">もう一回<small id="againN"></small></button>
+    <button class="btn small mint" id="rLv" hidden></button>
     <div class="row">
-      <button class="btn small" id="toTitle">タイトル</button>
+      <button class="btn small" id="toTitle">レベルをえらぶ</button>
       <button class="btn small" id="share">シェア</button>
     </div>
+  </div>
+</section>
+
+<section id="ready" class="overlay" hidden>
+  <div class="card">
+    <h2>じゅんびOK！</h2>
+    <p class="lead">本番は、音楽が止まらずに進むよ。<br>まちがえても大丈夫。次の子に集中しよう。</p>
+    <button class="btn big yellow" id="readyGo">ゲームをはじめる<small id="readyLv"></small></button>
+    <button class="btn small" id="readyAgain">もう一度れんしゅう</button>
   </div>
 </section>
 

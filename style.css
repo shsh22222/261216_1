@@ -27,6 +27,10 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--yel);outline-of
 .best{text-align:center;font-weight:800;font-size:14px;color:var(--ink);opacity:.8}
 .note{text-align:center;font-size:12px;font-weight:800;opacity:.55}
 .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.levels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.levels button{min-height:46px;padding:0;border:3px solid var(--ink);border-radius:14px;background:#fff;font:400 clamp(11px,3.3vw,15px)/1 var(--fd);white-space:nowrap}
+.levels button[aria-checked=true]{background:var(--ink);color:var(--yel)}
+.lvdesc{text-align:center;font-weight:800;font-size:13px;margin-top:-4px}
 .startn{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:800}
 .startn span{font-size:14px;opacity:.7}
 .startn b{font:400 20px/1 var(--fd);min-width:5.4em;text-align:center}
@@ -51,6 +55,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--yel);outline-of
   background:var(--cream);border:3px solid var(--ink);box-shadow:0 4px 0 var(--ink);display:flex;align-items:center;justify-content:center;gap:5px;z-index:5}
 .pausebtn i{display:block;width:5px;height:15px;background:var(--ink);border-radius:2px}
 .pausebtn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+
+.skipbtn{position:fixed;top:calc(var(--sat) + 6px);right:max(12px,calc(50vw - 248px));min-height:44px;padding:0 16px;border-radius:22px;background:var(--cream);border:3px solid var(--ink);font:400 14px/1 var(--fd);z-index:5}
 
 /* ---------- overlays ---------- */
 .overlay{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:calc(var(--sat) + 16px) 16px calc(var(--sab) + 16px);
@@ -128,4 +134,4 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 @keyframes pop{from{transform:scale(.85);opacity:0}}
 @keyframes wob{50%{transform:rotate(-4deg) scale(1.06)}}
 @media (prefers-reduced-motion:reduce){.card,.overlay,.rscore em{animation:none}}
-@media (max-height:640px){.btn.big{min-height:58px;font-size:23px}.console{gap:9px;padding-top:12px}.logo .l1{font-size:40px}.logo .l2{font-size:52px}.note{display:none}}
+@media (max-height:640px){.btn.big{min-height:58px;font-size:23px}.console{gap:9px;padding-top:12px}.logo .l1{font-size:40px}.logo .l2{font-size:52px}.note{display:none}.console{gap:8px}.console .btn:not(.big){min-height:44px;padding-block:6px}.levels button{min-height:44px}}
