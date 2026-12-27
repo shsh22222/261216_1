@@ -284,6 +284,18 @@ class Sound {
   dip(f0, d) { const t = this.ctx.currentTime, f = this.lp.frequency; f.cancelScheduledValues(t); f.setValueAtTime(Math.min(f0, this.lpBase), t); f.exponentialRampToValueAtTime(this.lpBase, t + d); if (this.hot) { try { this.hot.gain.cancelScheduledValues(t); this.hot.gain.setTargetAtTime(0.0001, t, 0.03); } catch (e) {} this.hot = null; } }
   gold(ch) { const t = this.ctx.currentTime + 0.01; [0, 1, 2, 3, 1, 2, 3].forEach((k, i) => this.osc('triangle', mtof(ch.r + 12 + ch.t[k] + (i > 3 ? 12 : 0)), t + i * 0.035, 0.4, 0.13, this.sfx)); }
   jingle(ch) { const t = this.ctx.currentTime + 0.01; [0, 1, 2, 3, 1, 2, 3].forEach((k, i) => this.mallet(t + i * 0.045, ch.r + 12 + ch.t[k] + (i > 3 ? 12 : 0), 1.3, this.sfx)); }
+  swoosh() { const t = this.ctx.currentTime + 0.005; this.noise(t, 0.42, 0.22, this.sfx, { type: 'bandpass', f: 500, f2: 3200, q: 1.6, a: 0.12 }); this.osc('triangle', 300, t, 0.4, 0.1, this.sfx, { end: 900, a: 0.05 }); this.osc('triangle', 900, t, 0.4, 0.07, this.sfx, { end: 300, a: 0.05 }); }
+  // the prankster's snigger, and the noise he makes when he loses
+  giggle() { const t = this.ctx.currentTime + 0.01; [0, 3, 0, 3, 0].forEach((k, i) => this.osc('square', mtof(76 + k), t + i * 0.085, 0.07, 0.045, this.sfx, { end: mtof(72 + k) })); }
+  yelp() { const t = this.ctx.currentTime + 0.01; this.osc('square', 520, t, 0.55, 0.06, this.sfx, { end: 1900, a: 0.02 }); this.osc('sine', 1500, t + 0.5, 0.5, 0.05, this.sfx, { end: 180 }); }
+  // one note of the encore: your own tap, with a small band under it
+  encore(x, i, n, t, st) {
+    this.voice(x.sym, t, x.m, 1.25, this.sfx); if (x.j === 'P') this.osc('triangle', mtof(x.m + 12), t, 0.3, 0.05, this.sfx);
+    if (i % 2 === 0) { this.osc('sine', 120, t, 0.16, 0.4, this.sfx, { end: 45 }); this.osc('triangle', mtof(x.r - 12), t, st * 1.8, 0.16, this.sfx); }
+    this.noise(t, 0.04, i % 2 ? 0.12 : 0.06, this.sfx, { f: 7000 });
+    if (i % 4 === 2) this.noise(t, 0.12, 0.2, this.sfx, { type: 'bandpass', f: 1600, q: 0.8 });
+    if (i === n - 1) x.t.forEach((k, j) => this.mallet(t + st + j * 0.03, x.r + 12 + k, 1.4, this.sfx));
+  }
   milestone(ch) { const t = this.ctx.currentTime + 0.01; [0, 7, 12, 19].forEach((k, i) => this.osc('triangle', mtof(ch.r + 12 + k), t + i * 0.05, 0.22, 0.06, this.sfx)); }
   soft(ch) { const t = this.ctx.currentTime + 0.01; [3, 2, 1, 0].forEach((k, i) => this.mallet(t + i * 0.07, ch.r + ch.t[k], 0.9, this.sfx)); }
   orbUp(ch, lv) { const t = this.ctx.currentTime + 0.01; for (let i = 0; i <= lv; i++) this.osc('sine', mtof(ch.r + 12 + ch.t[i]), t + i * 0.05, 0.5, 0.09, this.sfx, { a: 0.02 }); }
@@ -438,10 +450,10 @@ const orbLv = o => o >= ORB[2] ? 3 : o >= ORB[1] ? 2 : o >= ORB[0] ? 1 : 0;
 const SLIP = 3;       // gauge lost on a mistake (never the whole streak)
 // four levels. N: where it starts, top: how far it goes, sp: beat length, wind: misses until the clouds lift
 const LV = [
-  { n: 'やさしい', d: '音楽がゆっくり。3つ前までできたらクリア', N: 1, top: 3, sp: 1.3, dmg: 15, heal: 1.2, wind: 1, dbl: 0, rev: 0, ev: ['solo', 'hush', 'star'] },
-  { n: 'ふつう', d: '1つ前からスタート。だんだん難しく', N: 1, top: 9, sp: 1.08, dmg: 18, heal: 1.2, wind: 2, dbl: 0.15, rev: 0.3, ev: ['solo', 'hush', 'star', 'ura'] },
-  { n: 'むずかしい', d: '2つ前からスタート。しかけも全部出る', N: 2, top: 9, sp: 1, dmg: 20, heal: 1, wind: 2, dbl: 0.2, rev: 0.4, ev: ['solo', 'ura', 'hush', 'star', 'shadow'] },
-  { n: 'たつじん', d: '3つ前からスタート。速くて、ミスが重い', N: 3, top: 9, sp: 0.9, dmg: 25, heal: 0.8, wind: 3, dbl: 0.25, rev: 0.5, ev: ['solo', 'ura', 'hush', 'star', 'shadow'] },
+  { n: 'やさしい', d: '音楽がゆっくり。3つ前までできたらクリア', N: 1, top: 3, sp: 1.3, dmg: 15, heal: 1.2, wind: 1, dbl: 0, rev: 0, ev: ['swap', 'swap', 'solo', 'hush', 'star'] },
+  { n: 'ふつう', d: '1つ前からスタート。だんだん難しく', N: 1, top: 9, sp: 1.08, dmg: 18, heal: 1.2, wind: 2, dbl: 0.15, rev: 0.3, ev: ['swap', 'swap', 'solo', 'hush', 'star', 'ura'] },
+  { n: 'むずかしい', d: '2つ前からスタート。しかけも全部出る', N: 2, top: 9, sp: 1, dmg: 20, heal: 1, wind: 2, dbl: 0.2, rev: 0.4, ev: ['swap', 'swap', 'solo', 'ura', 'hush', 'star', 'shadow'] },
+  { n: 'たつじん', d: '3つ前からスタート。速くて、ミスが重い', N: 3, top: 9, sp: 0.9, dmg: 25, heal: 0.8, wind: 3, dbl: 0.25, rev: 0.5, ev: ['swap', 'swap', 'solo', 'ura', 'hush', 'star', 'shadow'] },
 ];
 let SP = 1;
 const IV = N => SP * [0, 0.86, 0.98, 1.06, 1.12, 1.18, 1.24, 1.3, 1.36, 1.42][Math.min(N, 9)];
@@ -457,7 +469,7 @@ class Game {
     Object.assign(this, {
       mode, N, startN: N, maxN: Math.max(1, N - 1), placeN: N, chanceN: N, chance: null, missRun: 0, peekT: -1e9, score: 0, disp: 0, combo: 0, maxCombo: 0, hp: 100, streak: 0, pchain: 0,
       beats: [], queue: [], segs: [], seg: null, pending: [], ji: 0, g: 0, recent: [], changing: false,
-      orb: 0, orbT: -1e9, ev: null, bag: [], sinceEv: 0, lastUsed: false, lastOn: false, cleared: false, lastMiss: null, chances: 0,
+      orb: 0, orbT: -1e9, ev: null, bag: [], sinceEv: 0, lastUsed: false, lastOn: false, cleared: false, best0: save.best[mode + save.lv] || 0, passed: false, swaps: 0, riff: [], bestRiff: [], lastMiss: null, chances: 0,
       st: { resp: 0, ok: 0, P: 0, G: 0, O: 0, miss: 0, gold: 0, nSum: 0, near: 0, none: 0, dbl: 0, dblN: 0, ch: 0, chN: 0, yaho: 0, okN: {}, dts: [] },
       state: 'play', paused: false, endBeat: null, jamStart: null, jamLeft: JAM_LEN, danger: false, visI: 0,
     });
@@ -492,7 +504,7 @@ class Game {
     }
     if ((q.kind === 'rest' || q.kind === 'call' || q.kind === 'end') && this.seg && this.seg.clearT === Infinity) this.seg.clearT = t;
     const N = this.curN(), I = q.I || IV(N);
-    const b = { i: this.beats.length, g: this.g++, t, due: t, I, kind: q.kind, n: q.n, lv: q.lv, seg: this.seg, sym: -1, pos: -1, need: false, target: null, ans: -1, res: null, judged: false, golden: false, tier: this.tier(), combo: this.combo };
+    const b = { i: this.beats.length, g: this.g++, t, due: t, I, kind: q.kind, n: q.n, lv: q.lv, mock: q.mock, sw: q.sw, seg: this.seg, sym: -1, pos: -1, need: false, target: null, ans: -1, res: null, judged: false, golden: false, tier: this.tier(), combo: this.combo };
     b.ch = chordAt(b.g, q.N || N);
     if (q.kind === 'call' || q.kind === 'resp') this.chanceBeat(b, q);
     if (q.kind === 'card') {
@@ -521,11 +533,14 @@ class Game {
     if (this.ev && g >= this.ev.end) this.ev = null;
     if (this.ev || this.queue.length || this.changing || N < 2 || g % 4 || n < N + 4 || this.sinceEv < 9 || this.missRun || this.combo < 3 || (this.mode === 'arcade' && this.hp <= 30)) return;
     this.sinceEv = 0;
-    if (n >= 26) { this.queue = this.chanceQ(N, clamp(N + 1, 3, 5)); this.queue.push({ kind: 'seg', N }); fx.event('bonus'); return; }
-    if (!this.bag.length) this.bag = this.V.ev.slice().sort(() => Math.random() - 0.5);
+    if (n >= 26) { this.queue = this.chanceQ(N, clamp(N + 1, 3, 5), { quiz: Math.random() < 0.5 }); this.queue.push({ kind: 'seg', N }); fx.event('bonus'); return; }
+    if (!this.bag.length) { this.bag = this.V.ev.slice().sort(() => Math.random() - 0.5); if (!this.swaps) this.bag.unshift('swap'); }
     let k = this.bag.findIndex(x => x !== 'shadow' || N >= 3); if (k < 0) k = 0;
     const type = this.bag.splice(k, 1)[0];
-    if (type === 'solo') this.queue = [0, 1, 2, 3].map(i => ({ kind: 'solo', n: i }));
+    if (type === 'swap') { // clouds change places while no new card comes: follow them with your eyes, then with your memory
+      const twice = N >= 4 || (N === 3 && this.lv >= 2); this.swaps++;
+      this.queue = [0, 1, 2, 3].map(i => ({ kind: 'solo', n: i, mock: true, sw: i === 1 || (twice && i === 2) }));
+    } else if (type === 'solo') this.queue = [0, 1, 2, 3].map(i => ({ kind: 'solo', n: i }));
     else this.ev = { type, start: g, end: g + (type === 'ura' ? 8 : 4) };
     fx.event(type);
   }
@@ -545,6 +560,16 @@ class Game {
   nextSym(b) { const t = b.seg && b.seg.cards[b.pos + 1 - b.seg.N]; return t ? t.sym : -1; }
   // Two kinds of card teach nothing: one that equals its own answer (just copy the stage)
   // and one that equals its neighbour (being off by one goes unnoticed). Keep them rare.
+  doSwap(b) {
+    b.sw = false; const c = b.seg.cards, last = c.length - 1, N = b.seg.N, P = [];
+    // the clouds still waiting for an answer: 0 is the one on the stage
+    for (let i = N > 2 ? 1 : 0; i < N; i++) for (let j = i + 1; j < N; j++) P.push([i, j]);
+    const good = P.filter(([i, j]) => c[last - i].sym !== c[last - j].sym), Q = good.length ? good : P; if (!Q.length || last < N - 1) return;
+    const [i, j] = Q[randi(Q.length)], x = c[last - i], y = c[last - j];
+    for (const k of ['sym', 'golden', 'dbl', 'ev']) { const v = x[k]; x[k] = y[k]; y[k] = v; }
+    x.mv = { t: b.t, from: j, up: -1 }; y.mv = { t: b.t, from: i, up: 1 }; // what the eye sees; must always match what was swapped
+    snd.swoosh();
+  }
   genSym(cards) {
     const n = cards.length, N = this.seg.N, prev = n ? cards[n - 1].sym : -1, ans = n >= N ? cards[n - N].sym : -1;
     let s = randi(4);
@@ -562,17 +587,36 @@ class Game {
     if (q.kind === 'call' && q.n === 0) {
       const k = q.k, rs = CALLS[k], slots = rs[randi(rs.length)], syms = [];
       while (syms.length < k) { const s = randi(4), l = syms.length; if (syms[l - 1] !== s || (l > 2 && syms[l - 2] !== s && Math.random() < 0.15)) syms.push(s); }
+      const quiz = q.quiz ? this.quiz(q.N, syms) : null; // may rewrite the song to fit the question
       const order = syms.map((_, i) => q.rev ? k - 1 - i : i);
-      this.chance = { N: q.N, src: q, rev: !!q.rev, last: !!q.last, t: b.t, rt: b.t + 4 * b.I, end: b.t + 8 * b.I, got: 0, bad: 0, tight: 0, res: null, slots, order, notes: syms.map((sym, i) => ({ sym, slot: slots[i], t: b.t + slots[i] * b.I / 2 })) };
+      this.chance = { N: q.N, src: q, rev: !!q.rev, last: !!q.last, quiz, t: b.t, rt: b.t + 4 * b.I, end: b.t + 8 * b.I, got: 0, bad: 0, tight: 0, res: null, slots, order, notes: syms.map((sym, i) => ({ sym, slot: slots[i], t: b.t + slots[i] * b.I / 2 })) };
       this.st.chN++; this.chances++;
     }
     const C = this.chance;
     b.notes = C && q.kind === 'call' ? C.notes.filter(n => Math.floor(n.slot / 2) === q.n) : [];
   }
+  // the prankster only asks after the song, so everything has to be remembered
+  quiz(N, syms) {
+    const p = [0, 1, 2, 3].sort(() => Math.random() - 0.5), kinds = ['gone', 'first']; if (N >= 3) kinds.push('twice'); if (N >= 4) kinds.push('before');
+    let type; do type = kinds[randi(kinds.length)]; while (type === this.lastQuiz); this.lastQuiz = type;
+    const k = syms.length, put = a => { for (let i = 0; i < k; i++) syms[i] = i < 3 ? a[i] : a.filter(x => x !== syms[i - 1])[randi(2)]; };
+    if (type === 'gone') { put(p.slice(0, 3)); return { q: '歌わなかったのは だれ？', ans: p[3] }; }
+    if (type === 'twice') { const m = Math.min(k - 1, 4), a = p.slice(0, m); syms.length = 0; syms.push(...a, a[randi(m - 1)]); return { q: '2回歌ったのは だれ？', ans: syms[m] }; }
+    if (type === 'before') return { q: '最後から2番目は だれ？', ans: syms[k - 2] };
+    return { q: '最初に歌ったのは だれ？', ans: syms[0] };
+  }
+  chanceAns() { const C = this.chance; return C.quiz ? C.quiz.ans : C.notes[C.order[C.got]].sym; }
   chordNow(tau) { const B = this.beats; for (let k = B.length - 1; k >= 0; k--) if (B[k].t <= tau + 0.1) return B[k].ch; return { r: 57, t: TONES[1] }; }
-  chanceDue(C, i) { return C.rt + C.slots[i] * CI / 2; }
+  chanceDue(C, i) { if (C.quiz) return C.rt + CI; return C.rt + C.slots[i] * CI / 2; }
   chanceTap(sym, tau) {
-    const C = this.chance, i = C.order[C.got], n = C.notes[i], c = this.chordNow(tau), tight = Math.abs(tau - this.chanceDue(C, C.got)) <= 0.12;
+    const C = this.chance;
+    if (C.quiz) {
+      const ok = sym === C.quiz.ans, c = this.chordNow(tau); C.got = 1; C.tight = ok && tau - C.rt < 1.5 ? C.notes.length : 0; C.pick = sym;
+      snd.echo(sym, c.r + 12 + c.t[sym], ok ? 1 : 0.5, ok); fx.pads[sym][ok ? 'ok' : 'bad'] = performance.now();
+      if (ok) snd.yelp(); else { snd.giggle(); hap('bad'); }
+      this.chanceEnd(ok); return;
+    }
+    const i = C.order[C.got], n = C.notes[i], c = this.chordNow(tau), tight = Math.abs(tau - this.chanceDue(C, C.got)) <= 0.12;
     C.got++;
     if (sym !== n.sym) {
       n.bad = performance.now(); C.bad++;
@@ -596,10 +640,10 @@ class Game {
       if (this.mode === 'arcade') this.hp = C.last ? 40 : Math.min(100, this.hp + 15);
       this.lastOn = false; this.placeN = C.N;
       snd.gold(ch); hap('big');
-      fx.chanceWin(pts, all, C.last);
+      fx.chanceWin(pts, all, C.last, C.quiz);
     } else {
       if (C.last) { this.gameOver(); return; }
-      snd.soft(ch); fx.chanceLose();
+      snd.soft(ch); fx.chanceLose(C.quiz);
     }
   }
   lastCall() {
@@ -698,6 +742,7 @@ class Game {
     b.target.rev = { t: performance.now(), res: j };
     fx.hit(b, j, gold, dt);
     this.addOrb(gold ? 3 : 1);
+    this.riff.push({ sym, m: b.ch.r + 12 + b.ch.t[sym], r: b.ch.r, t: b.ch.t, j }); if (this.riff.length > this.bestRiff.length) this.bestRiff = this.riff.slice();
     this.recent.push(1);
     if (counts && this.streak >= NEED(N) && N < this.top) { this.levelChange(1); return; }
     if (counts && this.goal() && this.streak >= NEED(N)) { // the easy level has an end you can reach
@@ -707,7 +752,7 @@ class Game {
   }
   fail(b, sym) {
     const free = this.tut && this.st.ok < 4; // nobody dies while learning the rule
-    this.combo = 0; this.streak = Math.max(0, this.streak - SLIP); this.pchain = 0; this.st.miss++; if (sym < 0) { this.st.none++; this.lastMiss = { b, t: b.t + b.I - EARLY }; }
+    this.riff = []; this.combo = 0; this.streak = Math.max(0, this.streak - SLIP); this.pchain = 0; this.st.miss++; if (sym < 0) { this.st.none++; this.lastMiss = { b, t: b.t + b.I - EARLY }; }
     this.recent.push(0);
     if (this.mode === 'arcade' && !free) this.hp -= this.V.dmg * (b.pos < b.seg.N + 6 ? 0.6 : 1); // a new N is gentler for the first few beats
     if (sym < 0) snd.nope(); else snd.wrong();
@@ -737,8 +782,8 @@ class Game {
     if (this.mode === 'arcade') { this.hp = Math.min(100, this.hp + 15); this.score += 1000 * N2; }
     const lead = N2 >= 5 ? [{ kind: 'rest', lv: 'up' }, { kind: 'rest', lv: 'up2' }] : [{ kind: 'rest', lv: 'up1' }];
     // climbing back to a level already opened goes straight in
-    const fresh = N2 > this.chanceN, rev = fresh && this.chances > 0 && Math.random() < this.V.rev, k = clamp(N2 + 1, 3, 7);
-    this.queue = fresh ? [...lead, ...this.chanceQ(N2, rev ? clamp(k - 1, 3, 4) : k, { rev }), { kind: 'seg', N: N2 }] : [...lead, { kind: 'seg', N: N2 }];
+    const fresh = N2 > this.chanceN, quiz = fresh && N2 >= 2 && (this.chances === 1 || (this.chances > 1 && Math.random() < 0.45)), rev = fresh && !quiz && this.chances > 0 && Math.random() < this.V.rev, k = clamp(N2 + 1, 3, 7);
+    this.queue = fresh ? [...lead, ...this.chanceQ(N2, quiz ? clamp(N2 + 1, 4, 5) : rev ? clamp(k - 1, 3, 4) : k, { rev, quiz }), { kind: 'seg', N: N2 }] : [...lead, { kind: 'seg', N: N2 }];
     this.chanceN = Math.max(this.chanceN, N2);
     snd.jingle(r); hap('big'); fx.levelUp(N2, fresh);
   }
@@ -755,9 +800,11 @@ class Game {
         if (now >= b.botT) { const s = Math.random() < this.bot ? b.target.sym : (b.target.sym + 1 + randi(3)) % 4; fx.press(s); this.assign(s, b.botT, false); if (this.state !== 'play') return; }
       }
     }
+    for (const b of B.slice(-5)) if (b.sw && now >= b.t) this.doSwap(b);
+    if (this.best0 && !this.passed && this.score > this.best0 && !this.lastOn && !fx.ann) { this.passed = true; snd.gold(this.chordNow(now)); hap('big'); fx.best(); }
     const C = this.chance;
     if (C) {
-      if (this.bot !== null && C.res === null && now >= this.chanceDue(C, C.got)) { const n = C.notes[C.order[C.got]], s = Math.random() < this.bot ? n.sym : (n.sym + 1) % 4; fx.press(s); this.chanceTap(s, now); if (this.state !== 'play') return; }
+      if (this.bot !== null && C.res === null && now >= this.chanceDue(C, C.got)) { const a = this.chanceAns(), s = Math.random() < this.bot ? a : (a + 1) % 4; fx.press(s); this.chanceTap(s, now); if (this.state !== 'play') return; }
       if (C.res === null && nj >= C.end - 0.1) { this.chanceEnd(false); if (this.state !== 'play') return; }
       if (now >= C.end) this.chance = null;
     }
@@ -802,7 +849,7 @@ class Game {
     // an unfinished call is sung again, not lost
     const seg = qs || { kind: 'seg', N }, k = this.queue.findIndex(q => q.kind === 'call' && q.n === 0);
     let rest = [seg];
-    if (C && C.res === null) { rest = [...this.chanceQ(C.N, C.src.k, { rev: C.rev, last: C.last }), seg]; this.st.chN--; } else if (k >= 0) rest = this.queue.slice(k);
+    if (C && C.res === null) { rest = [...this.chanceQ(C.N, C.src.k, { rev: C.rev, last: C.last, quiz: !!C.quiz }), seg]; this.st.chN--; } else if (k >= 0) rest = this.queue.slice(k);
     this.chance = null; this.ev = null;
     this.queue = [{ kind: 'count', n: 3 }, { kind: 'count', n: 2 }, { kind: 'count', n: 1 }, ...rest];
     this.paused = false;
@@ -832,7 +879,7 @@ class Game {
     const ds = st.dts.slice().sort((a, b) => a - b), med = ds.length >= 12 ? clamp(Math.round(ds[ds.length >> 1] * 200) * 5, -60, 60) : 0;
     const lastN = this.curN(), left = NEED(lastN) - this.streak;
     persist();
-    return { st, lag: Math.abs(med) >= 40 ? med : 0, close: this.mode === 'arcade' && lastN < this.top && !this.changing && left <= 5 ? `あと${left}回正解で「${lastN + 1}つ前」だった！` : '', mode: this.mode, lv: this.lv, startN: this.startN, score: this.score, isNew, maxN: this.maxN, cleared: this.cleared, combo: this.maxCombo, acc, perfect: st.P, gold: st.gold, avgN };
+    return { st, lag: Math.abs(med) >= 40 ? med : 0, close: this.mode === 'arcade' && lastN < this.top && !this.changing && left <= 5 ? `あと${left}回正解で「${lastN + 1}つ前」だった！` : '', mode: this.mode, riff: this.bestRiff.slice(-16), lv: this.lv, startN: this.startN, score: this.score, isNew, maxN: this.maxN, cleared: this.cleared, combo: this.maxCombo, acc, perfect: st.P, gold: st.gold, avgN };
   }
 }
 const game = new Game();
@@ -894,7 +941,8 @@ const fx = {
     if (lv === 3) { this.confetti(30); this.flash = { c, a: 0.3 }; }
   },
   event(type) {
-    const E = { solo: ['ドラムソロ！', 'おぼえたまま、好きに叩け', '#8df6ff'], ura: ['ウラ拍タイム！', '輪が重なるのを待って叩く', YEL], hush: ['しーっ…', '音が消えるよ', CREAM], star: ['ながれ星！', '王冠の子がくる', GOLD], shadow: ['かげ絵！', '形と声でおぼえよう', CREAM], bonus: ['やまびこチャンス！', '', YEL] }[type];
+    if (type === 'swap') snd.giggle();
+    const E = { swap: ['モックのいたずら！', '雲が入れかわるよ。目で追って！', '#c9b6ff'], solo: ['ドラムソロ！', 'おぼえたまま、好きに叩け', '#8df6ff'], ura: ['ウラ拍タイム！', '輪が重なるのを待って叩く', YEL], hush: ['しーっ…', '音が消えるよ', CREAM], star: ['ながれ星！', '王冠の子がくる', GOLD], shadow: ['かげ絵！', '形と声でおぼえよう', CREAM], bonus: ['やまびこチャンス！', '', YEL] }[type];
     this.announce(E[0], E[1], E[2], { dur: 1.7, size: 27, low: true });
     if (type === 'star') { const y = L.hudBot + 10; for (let i = 0; i < 26; i++) setTimeout(() => this.burst(L.right - i * L.pw / 26, y + i * 3, 2, [GOLD, WHITE], { sp: 60, size: 7, shape: 's', grav: 30, life: 0.7 }), i * 14); }
   },
@@ -930,11 +978,12 @@ const fx = {
     this.pads[C.notes[i].sym].ok = performance.now();
     this.join(C.notes[i].sym, p.x, p.y); this.spot = p;
   },
-  chanceWin(pts, all, last) {
-    this.announce(last ? '復活！' : all ? 'ぴったり大こだま！' : '大こだま！', '+' + fmt(pts), YEL, { dur: 1.7, size: 40, low: true });
+  best() { this.announce('ベスト更新！', 'まだまだのびる！', GOLD, { dur: 1.4, size: 36, low: true }); this.confetti(35); this.flash = { c: GOLD, a: 0.25 }; this.answerBack(3, 0.98, 14); },
+  chanceWin(pts, all, last, quiz) {
+    this.announce(quiz ? (all ? '早おし大正解！' : '大正解！') : last ? '復活！' : all ? 'ぴったり大こだま！' : '大こだま！', '+' + fmt(pts), YEL, { dur: 1.7, size: 40, low: true });
     this.flash = { c: GOLD, a: 0.3 }; this.confetti(35); this.answerBack(3, 0.98, 12); this.punch(9);
   },
-  chanceLose() { this.announce('ズコッ', '本番はこれから！', CREAM, { dur: 1.2, size: 30, low: true }); },
+  chanceLose(quiz) { this.announce(quiz ? 'ひっかかった！' : 'ズコッ', quiz ? `こたえは「${CH[quiz.ans].n}」` : '本番はこれから！', CREAM, { dur: 1.2, size: 30, low: true }); },
   confetti(n) {
     for (const side of [0, 1]) this.burst(side ? W + 10 : -10, H * 0.75, n, CH.map(x => x.c).concat([WHITE, YEL]),
       { dir: side ? -Math.PI * 0.62 : -Math.PI * 0.38, spread: 0.35, sp: 900, size: 8, shape: 'r', grav: 700, life: 1.6, drag: 1.2 });
@@ -1135,6 +1184,27 @@ function cloud(c, x, y, z, o = {}) {
   if (o.gold) { const tw = (performance.now() / 300) % TAU; c.fillStyle = '#fff'; star4(c, z * 0.32, -z * 0.22, z * 0.07 * (0.6 + 0.4 * Math.sin(tw))); star4(c, -z * 0.36, -z * 0.02, z * 0.05 * (0.6 + 0.4 * Math.cos(tw))); }
   c.restore();
 }
+// モック, the prankster cloud: horns, slanted eyes and far too many teeth
+function mock(c, x, y, z, o = {}) {
+  if (!(z > 0.5)) return; const lw = Math.max(2, z * 0.055), cry = o.mood === 'cry', lol = o.mood === 'laugh', sq = o.sq || 1;
+  c.save(); c.translate(x, y); if (o.rot) c.rotate(o.rot); c.scale(sq, 1 / sq); if (o.a !== undefined) c.globalAlpha *= o.a;
+  c.lineWidth = lw; c.strokeStyle = INK; c.lineJoin = c.lineCap = 'round';
+  for (const d of [-1, 1]) { c.beginPath(); c.moveTo(d * z * 0.1, -z * 0.36); c.quadraticCurveTo(d * z * 0.16, -z * 0.56, d * z * 0.32, -z * 0.6); c.quadraticCurveTo(d * z * 0.3, -z * 0.42, d * z * 0.26, -z * 0.28); c.closePath(); c.fillStyle = YEL; c.fill(); c.stroke(); }
+  c.fillStyle = INK; for (const [bx, by, br] of CLOUD) { c.beginPath(); c.arc(bx * z, by * z, br * z + lw, 0, TAU); c.fill(); }
+  c.fillStyle = '#9a7bff'; for (const [bx, by, br] of CLOUD) { c.beginPath(); c.arc(bx * z, by * z, br * z, 0, TAU); c.fill(); }
+  c.fillStyle = 'rgba(40,10,110,0.22)'; c.beginPath(); c.ellipse(0, z * 0.3, z * 0.42, z * 0.09, 0, 0, TAU); c.fill();
+  for (const d of [-1, 1]) {
+    const ex = d * z * 0.15, ey = -z * 0.06;
+    if (cry || lol) { c.beginPath(); c.moveTo(ex + d * z * 0.07, ey - z * 0.06); c.lineTo(ex - d * z * 0.05, ey); c.lineTo(ex + d * z * 0.07, ey + z * 0.06); c.stroke(); continue; }
+    c.fillStyle = '#fff'; c.beginPath(); c.ellipse(ex, ey, z * 0.1, z * 0.105, 0, 0, TAU); c.fill(); c.stroke();
+    c.fillStyle = INK; c.beginPath(); c.arc(ex + (o.look || 0) * z * 0.045, ey + z * 0.025, z * 0.042, 0, TAU); c.fill();
+    c.beginPath(); c.moveTo(ex - z * 0.13, ey - z * (d < 0 ? 0.13 : 0.03)); c.lineTo(ex + z * 0.13, ey - z * (d < 0 ? 0.03 : 0.13)); c.stroke();
+  }
+  const my = z * 0.12;
+  if (cry) { c.fillStyle = INK; c.beginPath(); c.ellipse(0, my + z * 0.07, z * 0.1, z * 0.09, 0, 0, TAU); c.fill(); }
+  else { const open = z * (lol ? 0.24 : 0.19), lips = () => { c.beginPath(); c.moveTo(-z * 0.23, my); c.quadraticCurveTo(0, my + z * 0.07, z * 0.23, my); c.quadraticCurveTo(z * 0.14, my + open, 0, my + open); c.quadraticCurveTo(-z * 0.14, my + open, -z * 0.23, my); }; lips(); c.fillStyle = '#fff'; c.fill(); c.save(); c.clip(); c.lineWidth = lw * 0.6; for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(i * z * 0.08, my - z * 0.02); c.lineTo(i * z * 0.075, my + z * 0.25); c.stroke(); } c.restore(); c.lineWidth = lw; lips(); c.stroke(); }
+  c.restore();
+}
 function star4(c, x, y, r) { c.beginPath(); c.moveTo(x, y - r); c.quadraticCurveTo(x, y, x + r, y); c.quadraticCurveTo(x, y, x, y + r); c.quadraticCurveTo(x, y, x - r, y); c.quadraticCurveTo(x, y, x, y - r); c.fill(); }
 const blinkAt = (seed, pnow) => ((pnow / 1000 + seed * 1.37) % 3.4) < 0.12;
 
@@ -1328,19 +1398,33 @@ function drawChance(vnow, pnow) {
     const p = chancePos(i, n), sung = vnow >= q.t;
     if (!resp && sung) cur = q;
     if (q.hit) { const k = eBack(clamp((pnow - q.hit) / 160, 0, 1)); creature(g, q.sym, p.x, p.y, p.z * 0.92 * k, { mood: 'happy' }); return; }
+    if (C.quiz && C.res !== null) { const k = eBack(clamp((pnow - C.resT - i * 60) / 180, 0, 1)); creature(g, q.sym, p.x, p.y, p.z * 0.9 * k, { mood: q.sym === C.quiz.ans ? 'happy' : null }); return; }
     if (q.bad || C.res === false) { creature(g, q.sym, p.x, p.y, p.z * 0.85, { mood: 'dizzy' }); return; }
     if (sung) cloud(g, p.x, p.y, p.z * eBack(clamp((vnow - q.t) / 0.2, 0, 1)), { blink: blinkAt(i, pnow) });
     else { g.beginPath(); g.arc(p.x, p.y, p.z * 0.16, 0, TAU); g.fillStyle = 'rgba(255,248,236,0.45)'; g.fill(); }
-    if (resp && i === next) {
+    if (resp && i === next && !C.quiz) {
       const d = game.chanceDue(C, C.got) - vnow, R0 = p.z * 0.62; g.strokeStyle = YEL; g.lineWidth = 4;
       g.beginPath(); g.arc(p.x, p.y, R0 * (1 + clamp(d / 0.5, 0, 1)), 0, TAU); g.stroke();
     }
   });
-  if (C.res === null) {
+  if (C.quiz) { // the host
+    const z = L.stageSz * 0.9, a = (pnow - C.resT) / 1000;
+    if (C.res === null && !resp) mock(g, L.right - z * 0.36, L.stageY - L.stageSz * 0.35 + Math.sin(pnow / 200) * 5, z * 0.62, { look: -1, rot: -0.1 });
+    if (C.res === null && resp) {
+      const k = eBack(clamp((vnow - C.rt + 0.25) / 0.25, 0, 1)), left = clamp((C.end - vnow) / (C.end - C.rt), 0, 1), w = Math.min(L.pw - 28, 330), h = 46, x = L.cx - w / 2, y = L.stageY + L.stageSz * 0.42;
+      mock(g, L.cx, L.stageY - L.stageSz * 0.12, z * k, { rot: Math.sin(pnow / 180) * 0.08, sq: 1 + 0.05 * Math.sin(pnow / 90) });
+      rr(g, x, y + 5, w, h, 16); g.fillStyle = INK; g.fill(); rr(g, x, y, w, h, 16); g.fillStyle = CREAM; g.fill();
+      g.save(); g.clip(); g.fillStyle = left > 0.35 ? '#c9b6ff' : '#ff9b8e'; g.fillRect(x, y + h - 8, w * left, 8); g.restore(); rr(g, x, y, w, h, 16); g.lineWidth = 3; g.strokeStyle = INK; g.stroke();
+      txt(C.quiz.q, L.cx, y + h / 2 - 3, 20, INK, { st: null });
+    }
+    if (C.res === true) mock(g, L.cx + a * a * 260, L.stageY - L.stageSz * 0.12 - a * 420, z * 0.9, { mood: 'cry', rot: a * 11, a: 1 - clamp(a - 0.7, 0, 1) }); // sent flying
+    if (C.res === false) { mock(g, L.cx, L.stageY - L.stageSz * 0.62 + Math.abs(Math.sin(pnow / 90)) * -10, z * 0.8, { mood: 'laugh' }); }
+  }
+  if (C.res === null && !(C.quiz && resp)) {
     if (cur) { const a = vnow - cur.t, A = act(cur.sym, a, CI); creature(g, cur.sym, L.cx + A.dx, L.stageY + A.dy * L.stageSz / 110, L.stageSz, { mouth: clamp(1 - a / 0.3, 0, 1), sq: A.sq, rot: A.rot, wink: A.wink }); }
     else if (resp) txt(C.rev ? 'うしろから！' : 'きみの番！', L.cx, L.stageY, C.rev ? 32 : 38, YEL, { lw: 9 });
-    pill(L.cx, L.stageY + L.stageSz * 0.5 + 20, resp ? `${C.rev ? '逆の順' : '同じ順'}でタップ！ ${C.got}/${n}` : C.rev ? 'よく聞いて…こんどは逆から返すよ' : 'よく聞いて、順番をおぼえて！', 13, resp ? YEL : CREAM, INK);
-  } else { // all four take the stage: a wave of their own moves, or a pratfall
+    pill(L.cx, L.stageY + L.stageSz * 0.5 + 20, resp ? `${C.rev ? '逆の順' : '同じ順'}でタップ！ ${C.got}/${n}` : C.quiz ? 'モックのクイズ！ よく聞いておぼえて' : C.rev ? 'よく聞いて…こんどは逆から返すよ' : 'よく聞いて、順番をおぼえて！', 13, resp ? YEL : CREAM, INK);
+  } else if (C.res !== null) { // all four take the stage: a wave of their own moves, or a pratfall
     const a = (pnow - C.resT) / 1000, sp = Math.min(L.pw * 0.22, L.stageSz * 0.7), z = L.stageSz * 0.62;
     for (let i = 0; i < 4; i++) {
       const x = L.cx + (i - 1.5) * sp, k = a - i * 0.07; if (k < 0) continue;
@@ -1364,6 +1448,18 @@ function drawSeg(seg, vnow, pnow) {
     if (!seg.clearFx) { seg.clearFx = 1; for (let j = Math.max(0, Li - N); j <= Li; j++) { const p = slotPos(Li - j, N); fx.burst(p.x, p.y, 7, [WHITE, CREAM], { sp: 150, size: 8, grav: -40, life: 0.5, drag: 3 }); } }
   }
   for (let j = Math.max(0, Li - N - 1); j <= Li; j++) drawCard(cards[j], Li - j, e, N, vnow, pnow, ca, cs, solo);
+  if (solo && bt.mock && ca === 1) { drawMock(bt, vnow, pnow); if (!fx.ann) pill(L.cx - 36, L.stageY + L.stageSz * 0.5 + 20, '動きを目で追って！', 13, '#c9b6ff', INK); }
+}
+// where a cloud is while the prankster drags it across; null when it is at rest
+function swapPos(c, s, N, vnow) {
+  if (!c.mv) return null; const k = clamp((vnow - c.mv.t) / 0.62, 0, 1); if (k >= 1) return null;
+  const A = slotPos(c.mv.from, N), B = slotPos(s, N), q = k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) ** 2, hump = Math.sin(k * Math.PI) * c.mv.up, far = !s || !c.mv.from;
+  return { x: lerp(A.x, B.x, q) + (far ? hump * 46 : 0), y: lerp(A.y, B.y, q) + (far ? 0 : hump * 40), z: lerp(c.mv.from ? A.sz : A.sz * 0.95, s ? B.sz : B.sz * 0.95, q) };
+}
+function drawMock(bt, vnow, pnow) {
+  const a = vnow - bt.t + bt.n * bt.I, end = 4 * bt.I, k = eOut(clamp(a / 0.5, 0, 1)), out = clamp((a - end + 0.7) / 0.6, 0, 1), y = (L.cloudY + L.stageY) / 2 - 6, z = L.stageSz * 0.62;
+  const x = lerp(L.right + z, L.cx + L.pw * 0.34, k) + out * out * (L.pw * 0.4), jig = RM ? 0 : Math.sin(pnow / 70) * 4;
+  mock(g, x, y + jig - out * 60, z, { mood: bt.n === 3 ? 'laugh' : null, look: -1, rot: Math.sin(pnow / 160) * 0.12, sq: 1 + 0.12 * Math.exp(-(vnow - bt.t) * 8) });
 }
 function drawCard(c, s, e, N, vnow, pnow, ca, cs, solo) {
   const to = slotPos(s, N), from = slotPos(s - 1, N);
@@ -1372,7 +1468,7 @@ function drawCard(c, s, e, N, vnow, pnow, ca, cs, solo) {
   const rev = c.rev, sil = c.ev === 'shadow'; c.px = x; c.py = y; c.psz = to.sz;
   if (s === 0) {
     const age = vnow - c.t, pop = 0.8 + 0.2 * eBack(clamp(age / 0.12, 0, 1));
-    if (solo) { cloud(g, to.x, to.y, L.stageSz * lerp(0.6, 0.95, solo), { a: ca, gold: c.golden, blink: blinkAt(c.i, pnow) }); return; }
+    if (solo) { const w = swapPos(c, s, N, vnow); cloud(g, w ? w.x : to.x, w ? w.y : to.y, w ? w.z : L.stageSz * lerp(0.6, 0.95, solo), { a: ca, gold: c.golden, blink: blinkAt(c.i, pnow) }); return; }
     const a2 = c.dbl && age > c.I / 2 ? age - c.I / 2 : age, A = act(c.sym, a2, c.I), k = L.stageSz / 110;
     creature(g, c.sym, to.x + A.dx * k, to.y + A.dy * k, L.stageSz * pop * cs, { sq: A.sq, rot: A.rot, wink: A.wink, sil, mouth: clamp(1 - a2 / 0.38, 0, 1), crown: c.golden, a: ca, blink: age > 0.8 && blinkAt(c.i, pnow) });
     if (c.dbl && ca > 0.5) {
@@ -1390,6 +1486,7 @@ function drawCard(c, s, e, N, vnow, pnow, ca, cs, solo) {
     if (rev) return;
     cloud(g, x, y, z, { a: (1 - e) * ca, gold: c.golden }); return;
   }
+  const w = swapPos(c, s, N, vnow); if (w) { cloud(g, w.x, w.y, w.z, { a: ca, gold: c.golden }); return; }
   if (rev && pnow >= rev.t) { drawRevealed(c, x, y, to.sz, pnow, ca); return; }
   const pk = (pnow - game.peekT) / 1000, peek = pk > 0 && pk < 1.5 ? Math.min(1, pk / 0.2, (1.5 - pk) / 0.35) : AIM && AIM.target === c ? helpFor(AIM) : 0;
   cloud(g, x + peek * 6, y, z * cs, { a: ca * (1 - 0.8 * peek), gold: c.golden, blink: blinkAt(c.i, pnow) });
@@ -1467,9 +1564,10 @@ function drawPads(vnow, pnow) {
 function drawHUD(vnow, pnow) {
   const G = game, l = L.left + 16, r = L.right - 16, y0 = L.top;
   G.disp += (G.score - G.disp) * 0.18; if (Math.abs(G.score - G.disp) < 1) G.disp = G.score;
-  txt('スコア', l, y0 + 9, 11, CREAM, { al: 'left', f: FB, w: 800, st: null });
   const pw = pill(L.cx, y0 + 22, G.lastOn ? 'ラスト' : G.chance ? 'チャンス！' : `${G.curN()}つ前の子`, 18, CREAM, INK), sc = fmt(G.disp);
   g.font = `400 23px ${FD}`; const avail = L.cx - pw / 2 - 10 - l, sw = g.measureText(sc).width;
+  const near = G.best0 && (G.passed || G.score > G.best0 * 0.5), lab = !near ? 'スコア' : G.passed || G.disp >= G.best0 ? '★ベスト更新中' : `あと${fmt(Math.max(0, G.best0 - G.disp))}でベスト`; // chase yourself
+  g.font = `800 11px ${FB}`; txt(lab, l, y0 + 9, Math.min(11, 11 * (avail + 6) / g.measureText(lab).width), near ? GOLD : CREAM, { al: 'left', f: FB, w: 800, st: near ? INK : null, lw: 3 });
   txt(sc, l, y0 + 30, sw > avail ? Math.max(12, 23 * avail / sw) : 23, CREAM, { al: 'left', lw: 5 });
   const by = y0 + 54, bh = 14;
   if (G.mode === 'arcade') {
@@ -1570,7 +1668,7 @@ const lesson = {
   i: 0, cards: [], mode: null,
   begin(mode) { // mode: the game to go on to, or null when opened from the help
     if (!snd.init()) { toast('このブラウザでは音が鳴らせません'); return; }
-    snd.unlock(); game.quit(); fx.reset(); game.seg = null; game.N = 2; game.combo = 0; game.chance = null;
+    encore.stop(); snd.unlock(); game.quit(); fx.reset(); game.seg = null; game.N = 2; game.combo = 0; game.chance = null;
     this.mode = mode; scene = 'lesson';
     for (const id of ['result', 'pause', 'howto', 'settings', 'title', 'ready']) $(id).hidden = true;
     $('pauseBtn').hidden = true; $('skipBtn').hidden = false;
@@ -1789,6 +1887,7 @@ const ui = {
   open(id) { if (id === 'pause') $('pLead').innerHTML = `いまタップするのは<b>${game.curN()}つ前の子</b>。<br>再開すると、おぼえるところから始まるよ。`; $(id).hidden = false; },
   close(id) { $(id).hidden = true; },
   title() {
+    encore.stop();
     scene = 'title'; game.quit(); fx.reset();
     for (const id of ['result', 'pause', 'howto', 'settings', 'ready']) ui.close(id);
     $('pauseBtn').hidden = $('skipBtn').hidden = true; $('title').hidden = false;
@@ -1814,11 +1913,33 @@ const ui = {
     $('rLv').hidden = !up && !down; if (up || down) $('rLv').textContent = up ? `「${LV[ui.next].n}」に挑戦する` : `「${LV[ui.next].n}」で遊ぶ`;
     drawHist();
     $('rClose').hidden = !r.close; $('rClose').textContent = r.close;
+    encore.show(r.riff);
     ui.open('result'); ui.shownT = performance.now();
     const el = $('rScore'), t0 = performance.now(), D = 900;
     const step = () => { const k = clamp((performance.now() - t0) / D, 0, 1); el.textContent = fmt(r.score * eOut(k)); if (k < 1) requestAnimationFrame(step); };
     step();
     if (r.isNew) fx.burst(W / 2, H * 0.35, 40, CH.map(x => x.c).concat([YEL, WHITE]), { sp: 600, size: 8, shape: 'r', grav: 600, life: 1.6 });
+  },
+};
+// the longest run of the game comes back as a tune, played on the result card
+const chUrl = i => chUrl[i] || (chUrl[i] = (() => { const c = document.createElement('canvas'); c.width = c.height = 120; creature(c.getContext('2d'), i, 60, 64, 84, { mood: 'happy' }); return c.toDataURL(); })());
+const encore = {
+  h: 0,
+  show(riff) {
+    this.stop(); this.riff = riff; $('rSong').hidden = riff.length < 6; if (riff.length < 6) return;
+    const box = $('rNotes'); box.textContent = ''; const lo = Math.min(...riff.map(x => x.m)), hi = Math.max(...riff.map(x => x.m));
+    for (const x of riff) { const i = document.createElement('i'); i.style.backgroundImage = `url(${chUrl(x.sym)})`; i.style.bottom = (x.m - lo) / Math.max(1, hi - lo) * 14 + 'px'; box.append(i); }
+    this.h = setTimeout(() => this.play(), 950);
+  },
+  stop() { clearTimeout(this.h); this.h = 0; document.querySelectorAll('#rNotes i.hop').forEach(e => { e.className = ''; }); },
+  play() {
+    this.stop(); if (!snd.ctx || snd.ctx.state !== 'running') return;
+    const R = this.riff, st = 0.21, t0 = snd.now + 0.08, el = $('rNotes').children; let k = 0;
+    const tick = () => { // scheduled just ahead, so closing the card silences it
+      while (k < R.length && t0 + k * st < snd.now + 0.15) { const j = k++; snd.encore(R[j], j, R.length, t0 + j * st, st); setTimeout(() => { if (this.h && el[j]) el[j].className = 'hop'; }, Math.max(0, (t0 + j * st - snd.now) * 1000)); }
+      if (k < R.length) this.h = setTimeout(tick, 40); else this.h = setTimeout(() => this.stop(), 900);
+    };
+    tick();
   },
 };
 // one concrete thing to try next, read from the mistakes of this run
@@ -1847,6 +1968,7 @@ function toast(s) { const t = $('toast'); t.textContent = s; t.hidden = false; c
 const startAt = () => save.lv === 3 ? clamp(save.startN, 3, Math.max(3, Math.min(save.bestN, TOPN))) : LV[save.lv].N;
 let pendingMode = 'arcade';
 function startGame(mode, quick) {
+  encore.stop();
   if (!snd.init()) { toast('このブラウザでは音が鳴らせません'); return; }
   snd.unlock();
   pendingMode = mode;
@@ -1894,6 +2016,7 @@ on('pResume', resumeGame);
 on('pQuit', () => { if (game.state === 'play' && game.st.resp >= 5) game.result(); ui.title(); });
 on('rLag', () => { const r = ui.last; save.set.offset = clamp(save.set.offset + r.lag, -300, 300); r.lag = 0; persist(); $('rLag').hidden = true; toast('タイミングを合わせました'); });
 on('again', () => { if (performance.now() - ui.shownT > 350) startGame(ui.last ? ui.last.mode : pendingMode, true); });
+on('rSong', () => encore.play());
 on('toTitle', () => { snd.ui(); ui.title(); });
 on('share', async () => {
   const r = ui.last; if (!r) return;
